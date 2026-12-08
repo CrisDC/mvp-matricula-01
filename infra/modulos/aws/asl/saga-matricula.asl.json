@@ -1,0 +1,257 @@
+{
+  "Comment": "SAGA orquestada Matrícula (ADR D07): ReservarCupo -> SolicitarBoleta -> EsperarPago -> RegistrarMatricula -> PublicarMatriculaConfirmada. Compensaciones: LiberarCupo y SolicitarDevolucion.",
+  "StartAt": "ReservarCupo",
+  "States": {
+    "ReservarCupo": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${fn_reserva}",
+        "Payload": {
+          "accion": "reservar",
+          "correlationId.$": "$.correlationId",
+          "codigoEstudiante.$": "$.codigoEstudiante",
+          "seccionId.$": "$.seccionId",
+          "traceparent.$": "$.traceparent"
+        }
+      },
+      "ResultSelector": {
+        "reservaId.$": "$.Payload.reservaId",
+        "venceEn.$": "$.Payload.venceEn",
+        "curso.$": "$.Payload.curso",
+        "docente.$": "$.Payload.docente",
+        "precio.$": "$.Payload.precio"
+      },
+      "ResultPath": "$.reserva",
+      "Retry": [
+        {
+          "ErrorEquals": ["ErrorTransitorio", "Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        { "ErrorEquals": ["SinCupo", "ReservaDuplicada"], "ResultPath": "$.error", "Next": "PublicarReservaRechazada" },
+        { "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "ErrorTecnico" }
+      ],
+      "Next": "SolicitarBoleta"
+    },
+
+    "SolicitarBoleta": {
+      "Type": "Task",
+      "Comment": "Comando a Pagos Digitales (Azure) con Idempotency-Key = ID de correlación",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${fn_boleta}",
+        "Payload": {
+          "correlationId.$": "$.correlationId",
+          "codigoEstudiante.$": "$.codigoEstudiante",
+          "seccionId.$": "$.seccionId",
+          "reserva.$": "$.reserva",
+          "traceparent.$": "$.traceparent"
+        }
+      },
+      "ResultSelector": { "boletaId.$": "$.Payload.boletaId", "monto.$": "$.Payload.monto", "moneda.$": "$.Payload.moneda" },
+      "ResultPath": "$.boleta",
+      "Retry": [
+        {
+          "ErrorEquals": ["ErrorTransitorio", "Timeout", "Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "LiberarPorError" }],
+      "Next": "EsperarPago"
+    },
+
+    "EsperarPago": {
+      "Type": "Task",
+      "Comment": "Callback: ConfirmarPago llama SendTaskSuccess al recibir PagoConfirmado desde Azure",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${fn_espera}",
+        "Payload": {
+          "taskToken.$": "$$.Task.Token",
+          "correlationId.$": "$.correlationId",
+          "boletaId.$": "$.boleta.boletaId"
+        }
+      },
+      "TimeoutSeconds": ${segundos_reserva},
+      "ResultPath": "$.pago",
+      "Catch": [
+        { "ErrorEquals": ["States.Timeout"], "ResultPath": "$.error", "Next": "LiberarPorVencimiento" },
+        { "ErrorEquals": ["PagoRechazado"], "ResultPath": "$.error", "Next": "LiberarPorRechazo" },
+        { "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "LiberarPorError" }
+      ],
+      "Next": "RegistrarMatricula"
+    },
+
+    "RegistrarMatricula": {
+      "Type": "Task",
+      "Comment": "Registra en el Sistema Académico vía Adaptador (timeout 3 s + circuit breaker)",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${fn_registrar}",
+        "Payload": {
+          "correlationId.$": "$.correlationId",
+          "codigoEstudiante.$": "$.codigoEstudiante",
+          "seccionId.$": "$.seccionId",
+          "pago.$": "$.pago"
+        }
+      },
+      "ResultSelector": { "matriculaId.$": "$.Payload.matriculaId" },
+      "ResultPath": "$.matricula",
+      "Retry": [
+        {
+          "ErrorEquals": ["ErrorTransitorio", "Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 6,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 120,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "SolicitarDevolucion" }],
+      "Next": "PublicarMatriculaConfirmada"
+    },
+
+    "PublicarMatriculaConfirmada": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::events:putEvents",
+      "Parameters": {
+        "Entries": [
+          {
+            "EventBusName": "${bus}",
+            "Source": "nexo.matricula",
+            "DetailType": "MatriculaConfirmada",
+            "Detail": {
+              "specversion": "1.0",
+              "id.$": "States.UUID()",
+              "source": "/nexoglobal/matricula/orquestador",
+              "type": "pe.nexoglobal.matricula.MatriculaConfirmada.v1",
+              "time.$": "$$.State.EnteredTime",
+              "datacontenttype": "application/json",
+              "dataschema": "contratos/MatriculaConfirmada.v1.schema.json",
+              "correlationid.$": "$.correlationId",
+              "traceparent.$": "$.traceparent",
+              "data": {
+                "matriculaId.$": "$.matricula.matriculaId",
+                "reservaId.$": "$.correlationId",
+                "codigoEstudiante.$": "$.codigoEstudiante",
+                "seccionId.$": "$.seccionId",
+                "pagoId.$": "$.pago.pagoId",
+                "docente.$": "$.reserva.docente"
+              }
+            }
+          }
+        ]
+      },
+      "ResultPath": null,
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "IntervalSeconds": 1, "MaxAttempts": 5, "BackoffRate": 2 }],
+      "Next": "MatriculaCompletada"
+    },
+
+    "MatriculaCompletada": { "Type": "Succeed" },
+
+    "SolicitarDevolucion": {
+      "Type": "Task",
+      "Comment": "Compensación: el pago se devuelve si el Sistema Académico rechaza o no responde",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${fn_devolucion}",
+        "Payload": {
+          "correlationId.$": "$.correlationId",
+          "pago.$": "$.pago",
+          "traceparent.$": "$.traceparent",
+          "error.$": "$.error"
+        }
+      },
+      "ResultPath": "$.devolucion",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 8,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 300,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.errorCompensacion", "Next": "CompensacionFallida" }],
+      "Next": "LiberarPorMatriculaRechazada"
+    },
+
+    "LiberarPorMatriculaRechazada": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": { "FunctionName": "${fn_reserva}", "Payload": { "accion": "liberar", "motivo": "MATRICULA_RECHAZADA", "correlationId.$": "$.correlationId", "traceparent.$": "$.traceparent" } },
+      "ResultPath": "$.liberacion",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "IntervalSeconds": 2, "MaxAttempts": 5, "BackoffRate": 2 }],
+      "Next": "MatriculaRechazada"
+    },
+    "MatriculaRechazada": { "Type": "Fail", "Error": "MatriculaRechazada", "Cause": "El Sistema Académico no registró la matrícula; se devolvió el pago y se liberó el cupo" },
+
+    "LiberarPorVencimiento": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": { "FunctionName": "${fn_reserva}", "Payload": { "accion": "liberar", "motivo": "PAGO_NO_RECIBIDO", "correlationId.$": "$.correlationId", "traceparent.$": "$.traceparent" } },
+      "ResultPath": "$.liberacion",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "IntervalSeconds": 2, "MaxAttempts": 5, "BackoffRate": 2 }],
+      "Next": "ReservaVencida"
+    },
+    "ReservaVencida": { "Type": "Fail", "Error": "ReservaVencida", "Cause": "No llegó el pago dentro del plazo de la reserva; el cupo se liberó" },
+
+    "LiberarPorRechazo": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": { "FunctionName": "${fn_reserva}", "Payload": { "accion": "liberar", "motivo": "PAGO_RECHAZADO", "correlationId.$": "$.correlationId", "traceparent.$": "$.traceparent" } },
+      "ResultPath": "$.liberacion",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "IntervalSeconds": 2, "MaxAttempts": 5, "BackoffRate": 2 }],
+      "Next": "PagoRechazado"
+    },
+    "PagoRechazado": { "Type": "Fail", "Error": "PagoRechazado", "Cause": "La pasarela rechazó el pago; el cupo se liberó" },
+
+    "LiberarPorError": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": { "FunctionName": "${fn_reserva}", "Payload": { "accion": "liberar", "motivo": "ERROR_TECNICO", "correlationId.$": "$.correlationId", "traceparent.$": "$.traceparent" } },
+      "ResultPath": "$.liberacion",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "IntervalSeconds": 2, "MaxAttempts": 5, "BackoffRate": 2 }],
+      "Next": "ErrorTecnico"
+    },
+
+    "PublicarReservaRechazada": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::events:putEvents",
+      "Parameters": {
+        "Entries": [
+          {
+            "EventBusName": "${bus}",
+            "Source": "nexo.matricula",
+            "DetailType": "ReservaRechazada",
+            "Detail": {
+              "specversion": "1.0",
+              "id.$": "States.UUID()",
+              "source": "/nexoglobal/matricula/orquestador",
+              "type": "pe.nexoglobal.matricula.ReservaRechazada.v1",
+              "time.$": "$$.State.EnteredTime",
+              "datacontenttype": "application/json",
+              "correlationid.$": "$.correlationId",
+              "traceparent.$": "$.traceparent",
+              "data": { "codigoEstudiante.$": "$.codigoEstudiante", "seccionId.$": "$.seccionId", "motivo.$": "$.error.Error" }
+            }
+          }
+        ]
+      },
+      "ResultPath": null,
+      "Next": "ReservaRechazada"
+    },
+    "ReservaRechazada": { "Type": "Fail", "Error": "ReservaRechazada", "Cause": "Sin cupo o reserva duplicada" },
+    "CompensacionFallida": { "Type": "Fail", "Error": "CompensacionFallida", "Cause": "No se pudo solicitar la devolución; revisar la alerta de pagos sin matrícula" },
+    "ErrorTecnico": { "Type": "Fail", "Error": "ErrorTecnico", "Cause": "Error técnico no recuperable; ver el historial de la ejecución" }
+  }
+}

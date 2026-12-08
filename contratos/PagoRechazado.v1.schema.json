@@ -1,0 +1,81 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "PagoRechazado v1",
+  "description": "CloudEvent 1.0 del dominio pagos. type = pe.nexoglobal.pagos.PagoRechazado.v1",
+  "type": "object",
+  "required": [
+    "specversion",
+    "id",
+    "source",
+    "type",
+    "time",
+    "correlationid",
+    "data"
+  ],
+  "properties": {
+    "specversion": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "pe.nexoglobal.pagos.PagoRechazado.v1"
+      ]
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlationid": {
+      "type": "string",
+      "minLength": 1
+    },
+    "traceparent": {
+      "type": "string"
+    },
+    "datacontenttype": {
+      "type": "string"
+    },
+    "dataschema": {
+      "type": "string"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "boletaId",
+        "reservaId",
+        "codigoEstudiante",
+        "motivo"
+      ],
+      "properties": {
+        "boletaId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reservaId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "codigoEstudiante": {
+          "type": "string",
+          "minLength": 1
+        },
+        "motivo": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

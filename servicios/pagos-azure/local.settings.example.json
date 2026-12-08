@@ -1,0 +1,11 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "TABLA_PAGOS": "pagos",
+    "SERVICEBUS_CONEXION": "<cadena de conexión de Service Bus>",
+    "AWS_EVENTOS_URL": "https://<api-id>.execute-api.us-east-1.amazonaws.com/eventos",
+    "AWS_EVENTOS_API_KEY": "<llave>"
+  }
+}

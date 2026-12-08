@@ -1,0 +1,307 @@
+name: Terraform MVP
+
+# PR            -> plan (comentario en el PR)
+# push a main   -> plan -> apply (entorno "mvp") -> desplegar código de Pagos en Azure -> prueba de humo
+# manual        -> plan | apply | destroy
+on:
+  pull_request:
+    paths: [infra/**, servicios/**, web/**, contratos/**, .github/workflows/terraform.yml, .github/actions/**]
+  push:
+    branches: [main]
+    paths: [infra/**, servicios/**, web/**, contratos/**, .github/workflows/terraform.yml, .github/actions/**]
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: Acción
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+      confirmar_destroy:
+        description: Para destroy escribe destruir-mvp
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: terraform-mvp
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VERSION: 1.13.x
+  VAR_FILE: entornos/mvp.tfvars
+  BACKEND_KEY: mvp/terraform.tfstate
+
+jobs:
+  plan:
+    if: github.event_name != 'workflow_dispatch' || inputs.accion != 'destroy'
+    runs-on: ubuntu-latest
+    outputs:
+      cambios: ${{ steps.plan.outputs.cambios }}
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: ./.github/actions/login-nubes
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          gcp-workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          gcp-service-account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          gcp-credentials-json: ${{ secrets.GCP_CREDENTIALS_JSON }}
+          gcp-project: ${{ vars.GCP_PROJECT || 'utec-posgrado-01' }}
+      - name: terraform init (estado en S3)
+        run: >
+          terraform init
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="key=${{ env.BACKEND_KEY }}"
+          -backend-config="region=${{ vars.AWS_REGION }}"
+          -backend-config="encrypt=true"
+          -backend-config="use_lockfile=true"
+      - name: terraform plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -var-file="$VAR_FILE" -out=mvp.tfplan -detailed-exitcode -no-color > plan.log 2>&1
+          codigo=$?
+          set -e
+          cat plan.log
+          [ "$codigo" -eq 1 ] && exit 1
+          echo "cambios=$([ "$codigo" -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Terraform plan"
+            echo
+            grep -E "^(Plan:|No changes)" plan.log || true
+            echo
+            echo '<details><summary>Detalle</summary>'
+            echo
+            echo '```'
+            tail -c 60000 plan.log
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Comentar el plan en el PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync('infra/plan.log', 'utf8');
+            const resumen = (plan.match(/^(Plan:.*|No changes.*)$/m) || ['sin resumen'])[0];
+            const body = `### Terraform plan · MVP Matrícula\n**${resumen}**\n<details><summary>Ver plan</summary>\n\n\`\`\`\n${plan.slice(-60000)}\n\`\`\`\n</details>`;
+            await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
+      - name: Guardar plan y paquetes
+        if: steps.plan.outputs.cambios == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-mvp
+          include-hidden-files: true
+          retention-days: 5
+          path: |
+            infra/mvp.tfplan
+            infra/.build/
+            infra/.terraform.lock.hcl
+
+  apply:
+    needs: plan
+    if: >
+      needs.plan.outputs.cambios == 'true' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'workflow_dispatch' && inputs.accion == 'apply'))
+    runs-on: ubuntu-latest
+    environment: mvp
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: ./.github/actions/login-nubes
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          gcp-workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          gcp-service-account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          gcp-credentials-json: ${{ secrets.GCP_CREDENTIALS_JSON }}
+          gcp-project: ${{ vars.GCP_PROJECT || 'utec-posgrado-01' }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan-mvp
+          path: infra
+      - name: terraform init
+        run: >
+          terraform init
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="key=${{ env.BACKEND_KEY }}"
+          -backend-config="region=${{ vars.AWS_REGION }}"
+          -backend-config="encrypt=true"
+          -backend-config="use_lockfile=true"
+      - name: terraform apply (el plan revisado)
+        run: terraform apply -no-color mvp.tfplan
+      - name: Resumen
+        run: |
+          {
+            echo "## MVP desplegado"
+            echo "- Consola web: $(terraform output -raw consola_web)"
+            echo "- API: $(terraform output -raw api_url)"
+            echo "- Pagos (Azure): $(terraform output -raw pagos_url)"
+            echo "- Tablero: $(terraform output -raw dashboard_cloudwatch)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  desplegar-pagos:
+    name: Desplegar código de Pagos (Azure Functions)
+    needs: [plan, apply]
+    if: >
+      always() && needs.plan.result == 'success' &&
+      (needs.apply.result == 'success' || needs.apply.result == 'skipped') &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'workflow_dispatch' && inputs.accion == 'apply'))
+    runs-on: ubuntu-latest
+    environment: mvp
+    outputs:
+      api_url: ${{ steps.salidas.outputs.api_url }}
+      pagos_url: ${{ steps.salidas.outputs.pagos_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: ./.github/actions/login-nubes
+        with:
+          gcp: "false"
+          aws-region: ${{ vars.AWS_REGION }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+      - name: Leer salidas del estado
+        id: salidas
+        working-directory: infra
+        run: |
+          terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=${{ env.BACKEND_KEY }}" \
+            -backend-config="region=${{ vars.AWS_REGION }}" -backend-config="use_lockfile=true" >/dev/null
+          {
+            echo "app=$(terraform output -raw azure_function_app)"
+            echo "plan=$(terraform output -raw azure_plan_funciones)"
+            echo "api_url=$(terraform output -raw api_url)"
+            echo "pagos_url=$(terraform output -raw pagos_url)"
+          } >> "$GITHUB_OUTPUT"
+      # El plan lo decide infra/entornos/mvp.tfvars (azure_plan_funciones) según el preflight de Azure.
+      - name: Publicar en Flex Consumption (build remoto)
+        if: steps.salidas.outputs.plan == 'flex'
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ steps.salidas.outputs.app }}
+          package: servicios/pagos-azure
+          sku: flexconsumption
+          remote-build: true
+      - name: Publicar en Consumption Linux (build remoto)
+        if: steps.salidas.outputs.plan == 'consumo-linux'
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ steps.salidas.outputs.app }}
+          package: servicios/pagos-azure
+          respect-funcignore: true
+          scm-do-build-during-deployment: true
+          enable-oryx-build: true
+      - name: Dependencias para Consumption Windows (sin build remoto)
+        if: steps.salidas.outputs.plan == 'consumo-windows'
+        working-directory: servicios/pagos-azure
+        run: npm ci --omit=dev
+      - name: Publicar en Consumption Windows
+        if: steps.salidas.outputs.plan == 'consumo-windows'
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ steps.salidas.outputs.app }}
+          package: servicios/pagos-azure
+      - name: Esperar a que la función responda
+        run: |
+          for i in $(seq 1 36); do
+            c=$(curl -s -o /dev/null -w '%{http_code}' "${{ steps.salidas.outputs.pagos_url }}/api/boletas/BOL-SALUD")
+            [ "$c" = "404" ] && { echo "Pagos responde"; exit 0; }
+            echo "intento $i: HTTP $c"; sleep 5
+          done
+          echo "::error::La Function App no respondió en 3 minutos"; exit 1
+
+  humo:
+    name: Prueba de humo (flujo completo)
+    needs: desplegar-pagos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: reserva -> pago -> matrícula -> LMS
+        env:
+          API_URL: ${{ needs.desplegar-pagos.outputs.api_url }}
+          PAGOS_URL: ${{ needs.desplegar-pagos.outputs.pagos_url }}
+        run: node pruebas/confirmacion.mjs feliz
+
+  destroy:
+    if: github.event_name == 'workflow_dispatch' && inputs.accion == 'destroy' && inputs.confirmar_destroy == 'destruir-mvp'
+    runs-on: ubuntu-latest
+    environment: mvp
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: ./.github/actions/login-nubes
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          gcp-workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          gcp-service-account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          gcp-credentials-json: ${{ secrets.GCP_CREDENTIALS_JSON }}
+          gcp-project: ${{ vars.GCP_PROJECT || 'utec-posgrado-01' }}
+      - run: >
+          terraform init
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="key=${{ env.BACKEND_KEY }}"
+          -backend-config="region=${{ vars.AWS_REGION }}"
+          -backend-config="use_lockfile=true"
+      - run: terraform destroy -auto-approve -no-color -var-file="$VAR_FILE"

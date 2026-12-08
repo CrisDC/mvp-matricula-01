@@ -1,0 +1,94 @@
+name: CI
+
+# Sin credenciales de nube: pruebas unitarias, Outbox contra Azurite, validación de Terraform,
+# y análisis de seguridad de IaC. Corre en cada PR y en main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core-aws:
+    name: Pruebas core AWS (Lambda)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: servicios/core-aws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: servicios/core-aws/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Sintaxis de todos los handlers
+        run: for f in src/**/*.mjs ../../pruebas/*.mjs ../consola-web/*.mjs; do node --check "$f"; done
+
+  pagos-azure:
+    name: Pruebas Pagos Azure (Outbox en Azurite)
+    runs-on: ubuntu-latest
+    services:
+      azurite:
+        image: mcr.microsoft.com/azure-storage/azurite
+        ports:
+          - 10002:10002
+    defaults:
+      run:
+        working-directory: servicios/pagos-azure
+    env:
+      AzureWebJobsStorage: UseDevelopmentStorage=true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: servicios/pagos-azure/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  terraform:
+    name: Terraform fmt y validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.x
+          terraform_wrapper: false
+      - name: terraform fmt
+        id: fmt
+        continue-on-error: true
+        run: terraform fmt -check -recursive -diff infra
+      - name: Aviso de formato
+        if: steps.fmt.outcome == 'failure'
+        run: echo "::warning title=terraform fmt::Ejecuta 'terraform fmt -recursive infra' y haz commit"
+      - name: validate (infra)
+        working-directory: infra
+        run: terraform init -backend=false -input=false && terraform validate
+      - name: validate (bootstrap)
+        working-directory: infra/bootstrap
+        run: terraform init -backend=false -input=false && terraform validate
+      - name: Máquina de estados de la SAGA es JSON válido
+        run: |
+          sed -E 's/\$\{segundos_reserva\}/900/; s/\$\{[a-z_]+\}/X/g' infra/modulos/aws/asl/saga-matricula.asl.json | jq -e '.StartAt' >/dev/null
+
+  seguridad-iac:
+    name: Seguridad de IaC (Checkov)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install checkov
+      - name: Checkov (informativo)
+        run: |
+          checkov -d infra --framework terraform --quiet --compact --soft-fail -o cli -o markdown --output-file-path console,checkov.md
+          { echo "## Checkov"; cat checkov.md/results_markdown.md 2>/dev/null || cat checkov.md 2>/dev/null; } >> "$GITHUB_STEP_SUMMARY" || true

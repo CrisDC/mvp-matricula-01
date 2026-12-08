@@ -1,0 +1,16 @@
+{
+  "name": "nexo-pagos-digitales-mock",
+  "version": "1.0.0",
+  "description": "Pagos Digitales (mock) en Azure Functions: boletas, pasarela simulada, devoluciones, Outbox y Puente de Eventos hacia AWS",
+  "main": "src/functions/*.js",
+  "private": true,
+  "scripts": {
+    "start": "func start",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@azure/data-tables": "^13.3.0",
+    "@azure/functions": "^4.6.0",
+    "@azure/service-bus": "^7.9.5"
+  }
+}

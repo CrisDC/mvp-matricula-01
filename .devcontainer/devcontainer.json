@@ -1,0 +1,18 @@
+{
+  "name": "MVP Matrícula Digital (multinube)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/terraform:1": { "version": "1.13" },
+    "ghcr.io/devcontainers/features/aws-cli:1": {},
+    "ghcr.io/devcontainers/features/azure-cli:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/dhoeric/features/google-cloud-cli:1": {}
+  },
+  "postCreateCommand": "sudo apt-get update -y && sudo apt-get install -y jq zip shellcheck && (cd servicios/core-aws && npm ci) && (cd servicios/pagos-azure && npm ci)",
+  "customizations": {
+    "vscode": {
+      "extensions": ["hashicorp.terraform", "github.vscode-github-actions", "ms-azuretools.vscode-azurefunctions", "redhat.vscode-yaml"]
+    }
+  }
+}

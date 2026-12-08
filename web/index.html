@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matrícula Digital · MVP Alternativa A</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+</head>
+<body>
+  <header class="barra">
+    <div>
+      <h1>Universidad Nexo Global · Matrícula Digital</h1>
+      <p class="sub">MVP Alternativa A · core en AWS, Pagos en Azure, analítica en GCP</p>
+    </div>
+    <nav class="pestanas" role="tablist">
+      <button class="pestana activa" data-vista="movil" role="tab">App Móvil Estudiante</button>
+      <button class="pestana" data-vista="mesa" role="tab">Mesa de Ayuda</button>
+      <button class="pestana" data-vista="ops" role="tab">Operaciones y caos</button>
+    </nav>
+  </header>
+
+  <div id="token-panel" class="aviso oculto">
+    <label>Token de Entra ID (Bearer) <input id="token" type="password" placeholder="az account get-access-token ..."></label>
+  </div>
+
+  <main>
+    <!-- ======================= App Móvil Estudiante ======================= -->
+    <section id="vista-movil" class="vista">
+      <div class="fila">
+        <label>Código de estudiante
+          <select id="codigo">
+            <option value="20231001">20231001 · Ana Torres (regular)</option>
+            <option value="20231002">20231002 · Bruno Díaz (deuda vencida)</option>
+            <option value="20231003">20231003 · Carmen Ríos (sin prerrequisito ISW-201)</option>
+            <option value="20231004">20231004 · Diego Huamán (inactivo)</option>
+            <option value="20239999">20239999 · Alumno de prueba</option>
+          </select>
+        </label>
+        <button id="btn-oferta" class="primario">Ver oferta y cupos</button>
+      </div>
+      <div id="banner-oferta" class="banner oculto"></div>
+      <div id="oferta" class="tarjetas"></div>
+
+      <div id="panel-matricula" class="panel oculto">
+        <h2>Mi matrícula <span id="m-estado" class="chip"></span></h2>
+        <p class="meta">ID de correlación: <code id="m-id"></code> · <span id="m-reloj"></span></p>
+        <ol id="m-pasos" class="pasos"></ol>
+        <div id="m-pago" class="pago oculto">
+          <p>Boleta <code id="m-boleta"></code> por <strong id="m-monto"></strong>. La reserva vence a las <strong id="m-vence"></strong>.</p>
+          <div class="fila">
+            <button id="btn-pagar" class="primario">Pagar (pasarela simulada)</button>
+            <button id="btn-pagar-doble">Pagar dos veces seguidas</button>
+            <button id="btn-rechazo">Simular rechazo del banco</button>
+          </div>
+          <pre id="m-pago-resp" class="salida oculto"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ Mesa de Ayuda ========================== -->
+    <section id="vista-mesa" class="vista oculto">
+      <div class="fila">
+        <label>ID de correlación o código de estudiante <input id="buscar" placeholder="p. ej. 20231001 o un ID de correlación"></label>
+        <button id="btn-buscar" class="primario">Buscar</button>
+      </div>
+      <div id="mesa-resultado"></div>
+    </section>
+
+    <!-- ========================= Operaciones y caos ======================== -->
+    <section id="vista-ops" class="vista oculto">
+      <div class="fila">
+        <button id="btn-abrir" class="primario">Abrir campaña (cargar oferta)</button>
+        <button id="btn-salud">Actualizar salud</button>
+        <button id="btn-reprocesar">Reprocesar DLQ del LMS</button>
+      </div>
+      <div class="grilla">
+        <div class="panel">
+          <h2>Pruebas de caos</h2>
+          <label class="interruptor"><input type="checkbox" id="saCaido"> Sistema Académico caído (responde en 4 s → timeout 3 s)</label>
+          <label class="interruptor"><input type="checkbox" id="saRechazarMatricula"> Sistema Académico rechaza la matrícula (compensación)</label>
+          <label class="interruptor"><input type="checkbox" id="lmsCaido"> LMS caído (reintentos, DLQ y reproceso)</label>
+        </div>
+        <div class="panel">
+          <h2>Salud</h2>
+          <pre id="salud" class="salida"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>Grupo 5 · Arquitectura Multinube · Patrones: SAGA, CQRS, idempotencia, Outbox, circuit breaker, retry + DLQ</footer>
+  <script src="app.js"></script>
+</body>
+</html>

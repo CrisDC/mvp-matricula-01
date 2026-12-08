@@ -1,0 +1,7 @@
+# Para trabajar en local contra el mismo estado del pipeline:
+#   cp entornos/backend.hcl.example entornos/backend.hcl && terraform init -backend-config=entornos/backend.hcl
+bucket       = "mat-csant92-tfstate-<cuenta-aws>"
+key          = "mvp/terraform.tfstate"
+region       = "us-east-1"
+encrypt      = true
+use_lockfile = true

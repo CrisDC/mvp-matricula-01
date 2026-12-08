@@ -1,0 +1,20 @@
+# cp terraform.tfvars.example terraform.tfvars  (valores según el preflight del 2026-12-08)
+github_repo = "<tu-usuario>/mvp-matricula"
+
+# AWS (AWS Academy Learner Lab): sin iam:CreateRole ni iam:CreateOpenIDConnectProvider.
+# El pipeline entra con las credenciales temporales del laboratorio guardadas como secretos.
+crear_oidc_aws     = false
+aws_oidc_ya_existe = false
+aws_rol_lambda     = "LabRole" # rol de las Lambdas, autorizado en la federación AWS -> GCP
+
+# Azure: eres Owner del RG, así que puedes asignar Contributor a la app del pipeline.
+# Si el tenant no permite registrar aplicaciones, pon crear_identidad_azure = false y pide un service principal.
+crear_identidad_azure = true
+asignar_rol_azure     = true
+azure_resource_group  = "rg-prg-arq-multinube"
+azure_subscription_id = "dae9efe2-426a-42a6-bc31-f93b033c296f"
+
+# GCP: tienes workloadIdentityPoolAdmin, serviceAccountAdmin y projectIamAdmin.
+crear_wif_gcp     = true # GitHub Actions -> GCP
+crear_wif_aws_gcp = true # Lambda exportadora (LabRole) -> BigQuery, sin llaves
+gcp_project       = "utec-posgrado-01"

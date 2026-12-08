@@ -1,0 +1,81 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "AltaLmsRealizada v1",
+  "description": "CloudEvent 1.0 del dominio lms. type = pe.nexoglobal.lms.AltaLmsRealizada.v1",
+  "type": "object",
+  "required": [
+    "specversion",
+    "id",
+    "source",
+    "type",
+    "time",
+    "correlationid",
+    "data"
+  ],
+  "properties": {
+    "specversion": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "pe.nexoglobal.lms.AltaLmsRealizada.v1"
+      ]
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlationid": {
+      "type": "string",
+      "minLength": 1
+    },
+    "traceparent": {
+      "type": "string"
+    },
+    "datacontenttype": {
+      "type": "string"
+    },
+    "dataschema": {
+      "type": "string"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "reservaId",
+        "codigoEstudiante",
+        "seccionId",
+        "inscripcionLmsId"
+      ],
+      "properties": {
+        "reservaId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "codigoEstudiante": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seccionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inscripcionLmsId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

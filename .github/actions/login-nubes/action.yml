@@ -1,0 +1,93 @@
+name: Login en las nubes
+description: >
+  Autentica AWS, Azure y GCP. Usa OIDC (sin secretos de larga duración) cuando existen las
+  variables AWS_ROLE_ARN / AZURE_CLIENT_ID / GCP_WORKLOAD_IDENTITY_PROVIDER; si no, usa los
+  secretos de respaldo. Exporta las variables ARM_* que necesita el proveedor azurerm.
+  El job que la usa necesita "permissions: id-token: write".
+
+inputs:
+  aws: { description: Autenticar AWS, default: "true" }
+  azure: { description: Autenticar Azure, default: "true" }
+  gcp: { description: Autenticar GCP, default: "true" }
+  aws-region: { description: Región de AWS, default: us-east-1 }
+  aws-role-arn: { description: Rol para OIDC, default: "" }
+  aws-access-key-id: { description: Respaldo, default: "" }
+  aws-secret-access-key: { description: Respaldo, default: "" }
+  aws-session-token: { description: Respaldo (AWS Academy), default: "" }
+  azure-client-id: { description: App de Entra ID, default: "" }
+  azure-tenant-id: { description: Tenant, default: "" }
+  azure-subscription-id: { description: Suscripción, default: "" }
+  azure-client-secret: { description: Respaldo (si no hay credencial federada), default: "" }
+  gcp-workload-identity-provider: { description: Proveedor WIF, default: "" }
+  gcp-service-account: { description: Cuenta de servicio para WIF, default: "" }
+  gcp-credentials-json: { description: Respaldo (llave JSON), default: "" }
+  gcp-project: { description: Proyecto, default: utec-posgrado-01 }
+
+runs:
+  using: composite
+  steps:
+    # ------------------------------------------------------------- AWS
+    - name: AWS (OIDC)
+      if: inputs.aws == 'true' && inputs.aws-role-arn != ''
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: ${{ inputs.aws-role-arn }}
+        aws-region: ${{ inputs.aws-region }}
+        role-session-name: gh-${{ github.run_id }}
+    - name: AWS (llaves)
+      if: inputs.aws == 'true' && inputs.aws-role-arn == ''
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ inputs.aws-access-key-id }}
+        aws-secret-access-key: ${{ inputs.aws-secret-access-key }}
+        aws-session-token: ${{ inputs.aws-session-token }}
+        aws-region: ${{ inputs.aws-region }}
+
+    # ----------------------------------------------------------- Azure
+    - name: Azure (OIDC)
+      if: inputs.azure == 'true' && inputs.azure-client-secret == ''
+      uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.azure-client-id }}
+        tenant-id: ${{ inputs.azure-tenant-id }}
+        subscription-id: ${{ inputs.azure-subscription-id }}
+    - name: Azure (secreto)
+      if: inputs.azure == 'true' && inputs.azure-client-secret != ''
+      uses: azure/login@v2
+      with:
+        creds: '{"clientId":"${{ inputs.azure-client-id }}","clientSecret":"${{ inputs.azure-client-secret }}","subscriptionId":"${{ inputs.azure-subscription-id }}","tenantId":"${{ inputs.azure-tenant-id }}"}'
+    - name: Variables ARM para Terraform
+      if: inputs.azure == 'true'
+      shell: bash
+      env:
+        SECRETO: ${{ inputs.azure-client-secret }}
+      run: |
+        {
+          echo "ARM_CLIENT_ID=${{ inputs.azure-client-id }}"
+          echo "ARM_TENANT_ID=${{ inputs.azure-tenant-id }}"
+          echo "ARM_SUBSCRIPTION_ID=${{ inputs.azure-subscription-id }}"
+        } >> "$GITHUB_ENV"
+        if [ -n "$SECRETO" ]; then
+          echo "::add-mask::$SECRETO"
+          echo "ARM_CLIENT_SECRET=$SECRETO" >> "$GITHUB_ENV"
+        else
+          echo "ARM_USE_OIDC=true" >> "$GITHUB_ENV"
+        fi
+
+    # ------------------------------------------------------------- GCP
+    - name: GCP (Workload Identity Federation)
+      if: inputs.gcp == 'true' && inputs.gcp-workload-identity-provider != ''
+      uses: google-github-actions/auth@v2
+      with:
+        workload_identity_provider: ${{ inputs.gcp-workload-identity-provider }}
+        service_account: ${{ inputs.gcp-service-account }}
+        project_id: ${{ inputs.gcp-project }}
+    - name: GCP (llave JSON)
+      if: inputs.gcp == 'true' && inputs.gcp-workload-identity-provider == ''
+      uses: google-github-actions/auth@v2
+      with:
+        credentials_json: ${{ inputs.gcp-credentials-json }}
+        project_id: ${{ inputs.gcp-project }}
+    - name: gcloud y bq
+      if: inputs.gcp == 'true'
+      uses: google-github-actions/setup-gcloud@v2

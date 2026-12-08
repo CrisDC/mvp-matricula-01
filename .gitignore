@@ -1,0 +1,14 @@
+node_modules/
+infra/.terraform/
+infra/.terraform.lock.hcl
+infra/.build/
+infra/*.tfstate*
+infra/terraform.tfvars
+infra/*.tfplan
+servicios/pagos-azure/local.settings.json
+infra/bootstrap/.terraform/
+infra/bootstrap/.terraform.lock.hcl
+infra/bootstrap/terraform.tfstate*
+infra/bootstrap/terraform.tfvars
+infra/entornos/backend.hcl
+infra/plan.log
