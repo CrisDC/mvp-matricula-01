@@ -42,20 +42,24 @@ locals {
 # =============================================================== AWS =====
 data "aws_caller_identity" "actual" {}
 
-resource "aws_s3_bucket" "estado" {
-  bucket = "${local.prefijo}-tfstate-${data.aws_caller_identity.actual.account_id}"
-  tags   = { Proyecto = "matricula-digital", Uso = "terraform-state" }
+# Creado con la AWS CLI: en Learner Lab una SCP niega s3:GetBucketObjectLockConfiguration, que
+# aws_s3_bucket necesita leer (ver modulos/bucket_s3_cli). El bucket se conserva al destruir.
+module "bucket_estado" {
+  source    = "../modulos/bucket_s3_cli"
+  nombre    = "${local.prefijo}-tfstate-${data.aws_caller_identity.actual.account_id}"
+  region    = var.aws_region
+  etiquetas = { Proyecto = "matricula-digital", Uso = "terraform-state" }
 }
 
 resource "aws_s3_bucket_versioning" "estado" {
-  bucket = aws_s3_bucket.estado.id
+  bucket = module.bucket_estado.nombre
   versioning_configuration {
     status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "estado" {
-  bucket = aws_s3_bucket.estado.id
+  bucket = module.bucket_estado.nombre
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "aws:kms"
@@ -65,7 +69,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "estado" {
 }
 
 resource "aws_s3_bucket_public_access_block" "estado" {
-  bucket                  = aws_s3_bucket.estado.id
+  bucket                  = module.bucket_estado.nombre
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -135,28 +139,81 @@ resource "aws_iam_role_policy" "iam_acotado" {
 }
 
 # ============================================================= Azure =====
+# Dos formas de dar identidad al pipeline, ambas con OIDC de GitHub (sin secretos):
+#   "identidad-administrada" (por defecto): identidad administrada asignada por el usuario dentro del RG,
+#      con credenciales federadas. Solo requiere Contributor/Owner en el RG; NO requiere permisos en
+#      Entra ID. Es la opción para tenants que bloquean el registro de aplicaciones (Authorization_RequestDenied).
+#   "app": app registration + service principal de Entra ID (requiere poder registrar aplicaciones).
+locals {
+  azure_mi  = var.crear_identidad_azure && var.azure_tipo_identidad == "identidad-administrada"
+  azure_app = var.crear_identidad_azure && var.azure_tipo_identidad == "app"
+  sujetos_github = {
+    main = "repo:${var.github_repo}:ref:refs/heads/main"
+    pr   = "repo:${var.github_repo}:pull_request"
+    mvp  = "repo:${var.github_repo}:environment:mvp"
+  }
+}
+
+data "azurerm_client_config" "actual" {}
+
 data "azurerm_resource_group" "rg" {
   count = var.crear_identidad_azure ? 1 : 0
   name  = var.azure_resource_group
 }
 
+# ---------- Opción "identidad-administrada"
+resource "azurerm_user_assigned_identity" "github" {
+  count               = local.azure_mi ? 1 : 0
+  name                = "id-github-${local.prefijo}"
+  resource_group_name = data.azurerm_resource_group.rg[0].name
+  location            = data.azurerm_resource_group.rg[0].location
+  tags                = { Proyecto = "matricula-digital", Uso = "github-actions" }
+}
+
+# Azure no admite escrituras concurrentes de credenciales federadas sobre la misma identidad
+# administrada: se crean en cadena (main -> pr -> mvp) con depends_on.
+resource "azurerm_federated_identity_credential" "github_main" {
+  count                     = local.azure_mi ? 1 : 0
+  name                      = "github-main"
+  user_assigned_identity_id = azurerm_user_assigned_identity.github[0].id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = local.issuer
+  subject                   = local.sujetos_github.main
+}
+
+resource "azurerm_federated_identity_credential" "github_pr" {
+  count                     = local.azure_mi ? 1 : 0
+  name                      = "github-pr"
+  user_assigned_identity_id = azurerm_user_assigned_identity.github[0].id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = local.issuer
+  subject                   = local.sujetos_github.pr
+  depends_on                = [azurerm_federated_identity_credential.github_main]
+}
+
+resource "azurerm_federated_identity_credential" "github_mvp" {
+  count                     = local.azure_mi ? 1 : 0
+  name                      = "github-mvp"
+  user_assigned_identity_id = azurerm_user_assigned_identity.github[0].id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = local.issuer
+  subject                   = local.sujetos_github.mvp
+  depends_on                = [azurerm_federated_identity_credential.github_pr]
+}
+
+# ---------- Opción "app"
 resource "azuread_application" "github" {
-  count        = var.crear_identidad_azure ? 1 : 0
+  count        = local.azure_app ? 1 : 0
   display_name = "github-${local.prefijo}"
 }
 
 resource "azuread_service_principal" "github" {
-  count     = var.crear_identidad_azure ? 1 : 0
+  count     = local.azure_app ? 1 : 0
   client_id = azuread_application.github[0].client_id
 }
 
-# Un sujeto por tipo de ejecución: push/dispatch en main, pull requests y el entorno "mvp" del apply.
 resource "azuread_application_federated_identity_credential" "github" {
-  for_each = var.crear_identidad_azure ? {
-    main = "repo:${var.github_repo}:ref:refs/heads/main"
-    pr   = "repo:${var.github_repo}:pull_request"
-    mvp  = "repo:${var.github_repo}:environment:mvp"
-  } : {}
+  for_each       = local.azure_app ? local.sujetos_github : {}
   application_id = azuread_application.github[0].id
   display_name   = "github-${each.key}"
   audiences      = ["api://AzureADTokenExchange"]
@@ -164,11 +221,19 @@ resource "azuread_application_federated_identity_credential" "github" {
   subject        = each.value
 }
 
+# ---------- Rol sobre el RG (cualquiera de las dos opciones)
+locals {
+  azure_client_id    = local.azure_mi ? azurerm_user_assigned_identity.github[0].client_id : (local.azure_app ? azuread_application.github[0].client_id : "")
+  azure_principal_id = local.azure_mi ? azurerm_user_assigned_identity.github[0].principal_id : (local.azure_app ? azuread_service_principal.github[0].object_id : "")
+}
+
 resource "azurerm_role_assignment" "github" {
-  count                = var.crear_identidad_azure && var.asignar_rol_azure ? 1 : 0
-  scope                = data.azurerm_resource_group.rg[0].id
-  role_definition_name = "Contributor"
-  principal_id         = azuread_service_principal.github[0].object_id
+  count                            = var.crear_identidad_azure && var.asignar_rol_azure ? 1 : 0
+  scope                            = data.azurerm_resource_group.rg[0].id
+  role_definition_name             = "Contributor"
+  principal_id                     = local.azure_principal_id
+  principal_type                   = "ServicePrincipal"
+  skip_service_principal_aad_check = true
 }
 
 # =============================================================== GCP =====

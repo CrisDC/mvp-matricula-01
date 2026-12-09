@@ -1,14 +1,17 @@
 # Capa bronze en AWS (D13): todos los eventos del bus -> Data Firehose -> S3 (JSON por línea, gzip).
 # BigQuery Data Transfer Service los carga por lotes programados en GCP.
 
-resource "aws_s3_bucket" "bronze" {
-  bucket        = "${local.p}-bronze-${local.cuenta}"
-  force_destroy = true
-  tags          = { Dominio = "analitica", Capa = "bronze" }
+# Creado con la AWS CLI (Learner Lab niega s3:GetBucketObjectLockConfiguration; ver modulos/bucket_s3_cli).
+module "bucket_bronze" {
+  source             = "../bucket_s3_cli"
+  nombre             = "${local.p}-bronze-${local.cuenta}"
+  region             = local.region
+  vaciar_al_destruir = true
+  etiquetas          = { Proyecto = "matricula-digital", Dominio = "analitica", Capa = "bronze" }
 }
 
 resource "aws_s3_bucket_public_access_block" "bronze" {
-  bucket                  = aws_s3_bucket.bronze.id
+  bucket                  = module.bucket_bronze.nombre
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -16,7 +19,7 @@ resource "aws_s3_bucket_public_access_block" "bronze" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "bronze" {
-  bucket = aws_s3_bucket.bronze.id
+  bucket = module.bucket_bronze.nombre
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "aws:kms"
@@ -26,7 +29,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "bronze" {
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "bronze" {
-  bucket = aws_s3_bucket.bronze.id
+  bucket = module.bucket_bronze.nombre
   rule {
     id     = "expirar-bronze"
     status = "Enabled"
@@ -63,7 +66,7 @@ resource "aws_iam_role_policy" "firehose" {
       {
         Effect   = "Allow"
         Action   = ["s3:AbortMultipartUpload", "s3:GetBucketLocation", "s3:GetObject", "s3:ListBucket", "s3:ListBucketMultipartUploads", "s3:PutObject"]
-        Resource = [aws_s3_bucket.bronze.arn, "${aws_s3_bucket.bronze.arn}/*"]
+        Resource = [module.bucket_bronze.arn, "${module.bucket_bronze.arn}/*"]
       },
       { Effect = "Allow", Action = ["kms:GenerateDataKey", "kms:Decrypt"], Resource = "*" }
     ]
@@ -76,7 +79,7 @@ resource "aws_kinesis_firehose_delivery_stream" "bronze" {
 
   extended_s3_configuration {
     role_arn            = local.crear_roles ? aws_iam_role.firehose[0].arn : var.rol_existente_arn
-    bucket_arn          = aws_s3_bucket.bronze.arn
+    bucket_arn          = module.bucket_bronze.arn
     prefix              = "eventos/anio=!{timestamp:yyyy}/mes=!{timestamp:MM}/dia=!{timestamp:dd}/"
     error_output_prefix = "errores/!{firehose:error-output-type}/anio=!{timestamp:yyyy}/mes=!{timestamp:MM}/dia=!{timestamp:dd}/"
     buffering_size      = 1
@@ -158,8 +161,8 @@ resource "aws_iam_user_policy" "transfer" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      { Effect = "Allow", Action = ["s3:ListBucket", "s3:GetBucketLocation"], Resource = aws_s3_bucket.bronze.arn },
-      { Effect = "Allow", Action = ["s3:GetObject"], Resource = "${aws_s3_bucket.bronze.arn}/*" },
+      { Effect = "Allow", Action = ["s3:ListBucket", "s3:GetBucketLocation"], Resource = module.bucket_bronze.arn },
+      { Effect = "Allow", Action = ["s3:GetObject"], Resource = "${module.bucket_bronze.arn}/*" },
       { Effect = "Allow", Action = ["kms:Decrypt"], Resource = "*" }
     ]
   })

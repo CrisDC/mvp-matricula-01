@@ -12,6 +12,7 @@ El preflight se ejecutó en las tres cuentas reales del curso (paquete `prefligh
 | ❌ EventBridge Schemas | Los contratos CloudEvents versionados quedan en `contratos/` (D04) | `habilitar_registro_esquemas = false` |
 | ❌ Usuarios IAM, por lo que no hay llaves para BigQuery Data Transfer Service | **Exportador por lotes en Lambda** (cada hora y a pedido) que lee S3 bronze y carga BigQuery usando **Workload Identity Federation**: firma `sts:GetCallerIdentity` con las credenciales temporales de LabRole y obtiene un token de GCP sin llaves | `handlers/analitica.mjs`, `lib/gcp.mjs`, `infra/bootstrap` |
 | ❌ OIDC de GitHub | El pipeline entra a AWS con las credenciales temporales del laboratorio (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` como secretos), que hay que renovar en cada sesión | `docs/github-actions.md` |
+| ❌ `s3:GetBucketObjectLockConfiguration` (SCP de la organización, detectado en el bootstrap) | `aws_s3_bucket` lee esa configuración tras crear el bucket y en cada refresh, y falla. Los buckets (estado, bronze, web) se crean con la AWS CLI desde `modulos/bucket_s3_cli`; cifrado, bloqueo público y ciclo de vida siguen en Terraform | `modulos/bucket_s3_cli` |
 | ✅ Lambda, Step Functions, DynamoDB, SQS FIFO, EventBridge, Scheduler, HTTP API, S3, Secrets Manager, Firehose, SNS, alarmas, tablero, Budgets | Sin cambios | |
 | Concurrencia de Lambda 1,000 | Demos y prueba de carga reducida sin problema; `modo_campana = false` por costo (≈US$43/mes) | `mvp.tfvars` |
 | Crédito: US$42.36 disponibles; MVP ≈US$6.5/mes | Alcanza. Hay una EC2 `t3.micro` encendida de otro lab (≈US$7.6/mes): conviene detenerla | |
@@ -20,10 +21,10 @@ El preflight se ejecutó en las tres cuentas reales del curso (paquete `prefligh
 
 | Resultado del preflight | Decisión en el MVP |
 | --- | --- |
-| ✅ Owner + Contributor sobre el RG | El bootstrap puede asignar Contributor a la app del pipeline |
+| ✅ Owner + Contributor sobre el RG | El bootstrap asigna Contributor a la identidad del pipeline |
 | ✅ Los 7 proveedores registrados, sin Azure Policy | `azure_registrar_proveedores = "none"` |
 | ❌ Validación ARM: `Microsoft.Web/serverFarms` rechazó el plan **Consumption Y1 Linux** | El plan de Functions es configurable: `flex` (Flex Consumption, por defecto), `consumo-linux` o `consumo-windows`. El job `desplegar-pagos` publica el código según el plan. La nueva versión del preflight valida cada plan por separado y muestra los errores internos: ejecútala para confirmar `azure_plan_funciones` |
-| ⚠️ No se pudo leer si el tenant permite registrar aplicaciones | Si `infra/bootstrap` falla al crear la app de Entra ID, usar `crear_identidad_azure = false` y pedir un service principal |
+| ❌ El tenant no permite registrar aplicaciones (`Authorization_RequestDenied` en el bootstrap) | El pipeline usa una **identidad administrada asignada por el usuario** `id-github-mat-csant92` en el RG, con credenciales federadas de GitHub (OIDC, sin secretos). Solo requiere Owner/Contributor en el RG | `azure_tipo_identidad = "identidad-administrada"` |
 | Hay 2 Service Bus en el RG | Se crea uno propio Standard (se podría compartir para bajar costo) |
 
 ## GCP · proyecto utec-posgrado-01

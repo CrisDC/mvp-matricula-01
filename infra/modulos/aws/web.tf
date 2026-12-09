@@ -104,16 +104,18 @@ resource "aws_lambda_permission" "consola" {
 }
 
 # ------------------------------------------------- Opcional: S3 privado + CloudFront
-resource "aws_s3_bucket" "web" {
-  count         = local.cf
-  bucket        = "${local.p}-web-${local.cuenta}"
-  force_destroy = true
-  tags          = { Dominio = "canales" }
+module "bucket_web" {
+  source             = "../bucket_s3_cli"
+  count              = local.cf
+  nombre             = "${local.p}-web-${local.cuenta}"
+  region             = local.region
+  vaciar_al_destruir = true
+  etiquetas          = { Proyecto = "matricula-digital", Dominio = "canales" }
 }
 
 resource "aws_s3_bucket_public_access_block" "web" {
   count                   = local.cf
-  bucket                  = aws_s3_bucket.web[0].id
+  bucket                  = module.bucket_web[0].nombre
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -122,7 +124,7 @@ resource "aws_s3_bucket_public_access_block" "web" {
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "web" {
   count  = local.cf
-  bucket = aws_s3_bucket.web[0].id
+  bucket = module.bucket_web[0].nombre
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -146,7 +148,7 @@ resource "aws_cloudfront_distribution" "web" {
   price_class         = "PriceClass_100"
 
   origin {
-    domain_name              = aws_s3_bucket.web[0].bucket_regional_domain_name
+    domain_name              = module.bucket_web[0].dominio_regional
     origin_id                = "s3-web"
     origin_access_control_id = aws_cloudfront_origin_access_control.web[0].id
   }
@@ -176,7 +178,7 @@ data "aws_iam_policy_document" "web" {
   count = local.cf
   statement {
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.web[0].arn}/*"]
+    resources = ["${module.bucket_web[0].arn}/*"]
     principals {
       type        = "Service"
       identifiers = ["cloudfront.amazonaws.com"]
@@ -191,14 +193,14 @@ data "aws_iam_policy_document" "web" {
 
 resource "aws_s3_bucket_policy" "web" {
   count      = local.cf
-  bucket     = aws_s3_bucket.web[0].id
+  bucket     = module.bucket_web[0].nombre
   policy     = data.aws_iam_policy_document.web[0].json
   depends_on = [aws_s3_bucket_public_access_block.web]
 }
 
 resource "aws_s3_object" "web" {
   for_each     = var.habilitar_cloudfront ? toset(local.archivos_web) : toset([])
-  bucket       = aws_s3_bucket.web[0].id
+  bucket       = module.bucket_web[0].nombre
   key          = each.key
   source       = "${var.ruta_web}/${each.key}"
   etag         = filemd5("${var.ruta_web}/${each.key}")
@@ -207,7 +209,7 @@ resource "aws_s3_object" "web" {
 
 resource "aws_s3_object" "config" {
   count        = local.cf
-  bucket       = aws_s3_bucket.web[0].id
+  bucket       = module.bucket_web[0].nombre
   key          = "config.js"
   content_type = local.tipos_web.js
   content      = local.config_web

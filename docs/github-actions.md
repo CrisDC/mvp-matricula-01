@@ -28,7 +28,7 @@ terraform output -raw comandos_gh | bash        # carga las variables en el repo
 Crea el bucket del estado y, según los interruptores:
 
 - **AWS**: proveedor OIDC de GitHub y el rol `mat-csant92-github-actions` (PowerUserAccess + IAM limitado a nombres `mat-csant92-*`), con confianza solo para tu repositorio. En Learner Lab usa `crear_oidc_aws = false`: solo se crea el bucket del estado.
-- **Azure**: app de Entra ID con credenciales federadas para `main`, `pull_request` y el entorno `mvp`, y Contributor sobre el RG.
+- **Azure**: identidad administrada asignada por el usuario (`id-github-mat-csant92`) con credenciales federadas para `main`, `pull_request` y el entorno `mvp`, y Contributor sobre el RG. No requiere registrar apps en Entra ID (con `azure_tipo_identidad = "app"` se usa una app registration).
 - **GCP (pipeline)**: el pool `gh-matcsant92` de Workload Identity Federation, limitado a tu repositorio, y la cuenta de servicio `gh-matcsant92` con BigQuery Admin y Browser. No toca tu pool existente `github-pool-csant`.
 - **GCP (exportador)**: el pool `aws-matcsant92` con un proveedor AWS que solo acepta `arn:aws:sts::<tu cuenta>:assumed-role/LabRole`, y la cuenta `exp-matcsant92`. La Lambda exportadora la suplanta sin llaves; Terraform le da `dataEditor` solo sobre el dataset bronze.
 

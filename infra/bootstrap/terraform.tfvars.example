@@ -7,9 +7,11 @@ crear_oidc_aws     = false
 aws_oidc_ya_existe = false
 aws_rol_lambda     = "LabRole" # rol de las Lambdas, autorizado en la federación AWS -> GCP
 
-# Azure: eres Owner del RG, así que puedes asignar Contributor a la app del pipeline.
-# Si el tenant no permite registrar aplicaciones, pon crear_identidad_azure = false y pide un service principal.
+# Azure: el tenant de UTEC NO permite registrar aplicaciones (Authorization_RequestDenied, 2026-12-08).
+# Se usa una identidad administrada en el RG con credenciales federadas de GitHub; como eres Owner
+# del RG, Terraform le asigna Contributor. No requiere permisos en Entra ID.
 crear_identidad_azure = true
+azure_tipo_identidad  = "identidad-administrada"
 asignar_rol_azure     = true
 azure_resource_group  = "rg-prg-arq-multinube"
 azure_subscription_id = "dae9efe2-426a-42a6-bc31-f93b033c296f"

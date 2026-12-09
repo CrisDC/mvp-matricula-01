@@ -27,7 +27,7 @@ output "bus_eventos" {
 }
 
 output "bucket_bronze" {
-  value = aws_s3_bucket.bronze.bucket
+  value = module.bucket_bronze.nombre
 }
 
 output "dashboard_url" {
