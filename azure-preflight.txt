@@ -1,0 +1,1 @@
+bash: azure-preflight.sh: No such file or directory

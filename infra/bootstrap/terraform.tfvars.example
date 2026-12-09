@@ -1,5 +1,8 @@
 # cp terraform.tfvars.example terraform.tfvars  (valores según el preflight del 2026-12-08)
 github_repo = "<tu-usuario>/mvp-matricula"
+# Si azure/login falla con AADSTS700213 y el "subject claim" del log trae IDs (repo:usuario@123/repo@456:...),
+# copia aquí la parte anterior a ":ref"/":environment". Para csanti1092-hash/mvp-matricula:
+# github_sujeto_repo = "repo:csanti1092-hash@270951624/mvp-matricula@1489129412"
 
 # AWS (AWS Academy Learner Lab): sin iam:CreateRole ni iam:CreateOpenIDConnectProvider.
 # El pipeline entra con las credenciales temporales del laboratorio guardadas como secretos.

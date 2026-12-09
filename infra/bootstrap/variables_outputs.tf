@@ -3,6 +3,12 @@ variable "github_repo" {
   type        = string
 }
 
+variable "github_sujeto_repo" {
+  description = "Prefijo del claim sub de GitHub si el repo usa IDs inmutables, p. ej. repo:usuario@123/repo@456. Vacío = repo:<github_repo>"
+  type        = string
+  default     = ""
+}
+
 variable "estudiante" {
   type    = string
   default = "csant"

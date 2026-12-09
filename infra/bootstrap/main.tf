@@ -147,10 +147,14 @@ resource "aws_iam_role_policy" "iam_acotado" {
 locals {
   azure_mi  = var.crear_identidad_azure && var.azure_tipo_identidad == "identidad-administrada"
   azure_app = var.crear_identidad_azure && var.azure_tipo_identidad == "app"
+  # Prefijo del claim "sub" del token OIDC de GitHub. Formato clásico: repo:<owner>/<repo>.
+  # Algunos repos emiten el formato con IDs inmutables: repo:<owner>@<owner_id>/<repo>@<repo_id>.
+  # Se toma de var.github_sujeto_repo (cópialo del log de azure/login, "subject claim").
+  sujeto_repo = var.github_sujeto_repo != "" ? var.github_sujeto_repo : "repo:${var.github_repo}"
   sujetos_github = {
-    main = "repo:${var.github_repo}:ref:refs/heads/main"
-    pr   = "repo:${var.github_repo}:pull_request"
-    mvp  = "repo:${var.github_repo}:environment:mvp"
+    main = "${local.sujeto_repo}:ref:refs/heads/main"
+    pr   = "${local.sujeto_repo}:pull_request"
+    mvp  = "${local.sujeto_repo}:environment:mvp"
   }
 }
 
