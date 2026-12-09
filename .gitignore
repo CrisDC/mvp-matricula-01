@@ -12,3 +12,6 @@ infra/bootstrap/terraform.tfstate*
 infra/bootstrap/terraform.tfvars
 infra/entornos/backend.hcl
 infra/plan.log
+fallo.log
+azure-preflight.txt
+*-preflight.txt
