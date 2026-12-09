@@ -1,1 +1,14 @@
-
+{
+  "name": "MVP Matrícula Digital (multinube)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "postCreateCommand": "bash .devcontainer/instalar-herramientas.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": ["hashicorp.terraform", "github.vscode-github-actions", "ms-azuretools.vscode-azurefunctions", "redhat.vscode-yaml"]
+    }
+  }
+}
