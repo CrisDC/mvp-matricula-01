@@ -67,6 +67,9 @@ const pruebas = {
   async feliz() {
     console.log("\n▶ Flujo completo reserva → pago → matrícula → LMS (meta < 12 min)");
     const t0 = Date.now();
+    // Las pantallas de la consola v2 leen estas APIs: un 500 aquí deja al estudiante sin oferta.
+    const oferta = await api("GET", "/movil/oferta");
+    afirmar(oferta.status === 200 && oferta.datos.secciones?.length > 0, `GET /movil/oferta → ${oferta.status} (${oferta.datos.secciones?.length ?? 0} secciones)`);
     const ini = await iniciar(codigoPrueba(), "BDD-201-A");
     afirmar(ini.status === 202, `POST /movil/matriculas → ${ini.status}`);
     const conBoleta = await esperar(ini.datos.correlationId, (d) => d.boletaId);
@@ -76,6 +79,10 @@ const pruebas = {
     const fin = await esperar(ini.datos.correlationId, (d) => d.estado === "COMPLETADA", 180);
     const min = ((Date.now() - t0) / 60000).toFixed(2);
     afirmar(fin.estado === "COMPLETADA", `Estado final ${fin.estado} en ${min} min`);
+    const saga = await api("GET", `/mesa/saga/${ini.datos.correlationId}`);
+    afirmar(saga.status === 200 && saga.datos.estado === "SUCCEEDED", `GET /mesa/saga → ${saga.status} ${saga.datos.estado ?? saga.datos.mensaje ?? ""}`);
+    const met = await api("GET", "/mesa/metricas");
+    afirmar(met.status === 200 && met.datos.total > 0, `GET /mesa/metricas → ${met.status} (${met.datos.total ?? 0} matrículas)`);
     return ini.datos.correlationId;
   },
 

@@ -67,6 +67,7 @@ locals {
     "operaciones"                 = { handler = "handlers/operaciones.handler", timeout = 60, permisos = ["circuito_r", "mocks_rw", "cola_lms_admin"], dominio = "operaciones" }
     "mock-sistema-academico"      = { handler = "handlers/mocks.sistemaAcademico", permisos = ["mocks_rw"], dominio = "mocks" }
     "mock-lms"                    = { handler = "handlers/mocks.lms", permisos = ["mocks_rw"], dominio = "mocks" }
+    "panel"                       = { handler = "handlers/panel.handler", timeout = 30, memoria = 512, permisos = ["traza_r", "vista_r", "saga_leer"], dominio = "operaciones" }
     "exportador-bigquery"         = { handler = "handlers/analitica.handler", timeout = 300, memoria = 512, permisos = ["bronze_leer", "kms_descifrar", "checkpoint"], dominio = "analitica" }
   }
   funciones = { for k, v in local.funciones_def : k => merge(local.fn_defecto, v) }
@@ -85,6 +86,7 @@ locals {
     stream_cupos        = { acciones = ["dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator", "dynamodb:ListStreams"], recursos = ["${local.arn_tabla.cupos}/stream/*"] }
     publicar            = { acciones = ["events:PutEvents"], recursos = [local.arn_bus] }
     iniciar_saga        = { acciones = ["states:StartExecution"], recursos = [local.arn_saga] }
+    saga_leer           = { acciones = ["states:DescribeExecution", "states:GetExecutionHistory", "states:ListExecutions"], recursos = [local.arn_saga, "arn:aws:states:${local.region}:${local.cuenta}:execution:${local.saga}:*"] }
     saga_callback       = { acciones = ["states:SendTaskSuccess", "states:SendTaskFailure", "states:SendTaskHeartbeat"], recursos = ["*"] }
     invocar_adaptador   = { acciones = ["lambda:InvokeFunction"], recursos = [local.arn_fn["adaptador-sistema-academico"]] }
     secreto_pagos       = { acciones = ["secretsmanager:GetSecretValue"], recursos = [aws_secretsmanager_secret.pagos.arn] }
@@ -141,6 +143,8 @@ locals {
     "GET /mesa/trazabilidad/{correlationId}" = "consulta-trazabilidad"
     "GET /mesa/estudiantes/{codigo}"       = "consulta-trazabilidad"
     "GET /mesa/salud"                      = "operaciones"
+    "GET /mesa/saga/{correlationId}"       = "panel"
+    "GET /mesa/metricas"                   = "panel"
     "POST /admin/campana/abrir"            = "carga-oferta"
     "GET /admin/mocks"                     = "operaciones"
     "PUT /admin/mocks"                     = "operaciones"

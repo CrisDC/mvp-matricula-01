@@ -1,0 +1,55 @@
+]633;E;echo "=== invoke alias live ===";633ea490-d576-493c-b6b5-aeee491a424d]633;C=== invoke alias live ===
+{
+    "status": 200,
+    "error": null
+}
+{"statusCode":200,"headers":{"content-type":"application/json; charset=utf-8","cache-control":"no-store"},"body":"{\"secciones\":[{\"cuposDisponibles\":30,\"version\":1796792206846,\"seccionId\":\"ADM-110-H\",\"curso\":\"Gestión de Proyectos\",\"horario\":\"Mié 07:00-10:00\",\"capacidad\":30,\"actualizadoEn\":\"2026-12-09T05:08:54.629Z\",\"estado\":\"DISPONIBLE\",\"modalidad\":\"HIBRIDA\",\"docente\":\"Mg. Patricia León\",\"prerrequisitos\":[],\"creditos\":3,\"proyectadoEn\":\"2026-12-09T05:08:54.836Z\",\"cursoId\":\"ADM-110\",\"precio\":570},{\"cuposDisponibles\":34,\"version\":1796792206847,\"seccionId\":\"BDD-201-A\",\"curso\":\"Bases de Datos\",\"horario\":\"Mar y Jue 19:00-22:00\",\"capacidad\":35,\"docente\":\"Ing. Carla Mendoza\",\"estado\":\"DISPONIBLE\",\"modalidad\":\"PRESENCIAL\",\"actualizadoEn\":\"2026-12-09T05:08:55.006Z\",\"prerrequisitos\":[],\"creditos\":4,\"proyectadoEn\":\"2026-12-09T05:08:55.305Z\",\"cursoId\":\"BDD-201\",\"precio\":840},{\"version\":1796792206844,\"cuposDisponibles\":40,\"seccionId\":\"ISW-301-A\",\"curso\":\"Arquitectura de Software\",\"horario\":\"Lun y Mié 19:00-22:00\",\"capacidad\":40,\"estado\":\"DISPONIBLE\",\"docente\":\"Dra. Rosa Quispe\",\"modalidad\":\"HIBRIDA\",\"actualizadoEn\":\"2026-12-09T04:56:46.844Z\",\"prerrequisitos\":[\"ISW-201\"],\"creditos\":4,\"proyectadoEn\":\"2026-12-09T04:56:49.284Z\",\"cursoId\":\"ISW-301\",\"precio\":840},{\"cuposDisponibles\":1,\"version\":1796792206845,\"seccionId\":\"ISW-301-B\",\"curso\":\"Arquitectura de Software\",\"horario\":\"Sáb 08:00-13:00\",\"capacidad\":2,\"estado\":\"DISPONIBLE\",\"actualizadoEn\":\"2026-12-09T05:07:41.718Z\",\"docente\":\"Mg. Luis Paredes\",\"modalidad\":\"VIRTUAL\",\"prerrequisitos\":[\"ISW-201\"],\"creditos\":4,\"proyectadoEn\":\"2026-12-09T05:07:42.418Z\",\"cursoId\":\"ISW-301\",\"precio\":840},{\"version\":1796792206844,\"cuposDisponibles\":1,\"seccionId\":\"MAT-150-A\",\"curso\":\"Estadística Aplicada\",\"horario\":\"Sáb 14:00-18:00\",\"capacidad\":1,\"docente\":\"Dr. Andrés Vega\",\"actualizadoEn\":\"2026-12-09T04:56:47.209Z\",\"modalidad\":\"PRESENCIAL\",\"estado\":\"DISPONIBLE\",\"prerrequisitos\":[],\"creditos\":3,\"proyectadoEn\":\"2026-12-09T04:56:49.753Z\",\"cursoId\":\"MAT-150\",\"precio\":570},{\"cuposDisponibles\":50,\"version\":1796792206844,\"seccionId\":\"RED-210-N\",\"curso\":\"Redes y Comunicaciones\",\"horario\":\"Vie 19:00-22:00\",\"capacidad\":50,\"modalidad\":\"VIRTUAL\",\"estado\":\"DISPONIBLE\",\"docente\":\"Ing. Jorge Salas\",\"actualizadoEn\":\"2026-12-09T04:56:47.129Z\",\"prerrequisitos\":[\"ISW-101\"],\"creditos\":3,\"proyectadoEn\":\"2026-12-09T04:56:49.747Z\",\"cursoId\":\"RED-210\",\"precio\":630}],\"actualizadoEn\":\"2026-12-09T05:08:55.006Z\",\"fuente\":\"vista-oferta\",\"modoContingencia\":false,\"sistemaAcademico\":{\"circuito\":\"CERRADO\"},\"mensaje\":\"Cupos actualizados por eventos (5 s o menos).\"}"}
+=== politica alias ===
+{"Version":"2012-10-17","Id":"default","Statement":[{"Sid":"ApiGateway","Effect":"Allow","Principal":{"Service":"apigateway.amazonaws.com"},"Action":"lambda:InvokeFunction","Resource":"arn:aws:lambda:us-east-1:182698096164:function:mat-csant92-consulta-oferta:live","Condition":{"ArnLike":{"AWS:SourceArn":"arn:aws:execute-api:us-east-1:182698096164:dynbc75rb9/*/*"}}}]}
+=== ultimos logs ===
+2026-12-09T05:07:32 START RequestId: 13c9c708-e10b-415b-9ec0-7fc864a99bbb Version: 1
+2026-12-09T05:07:32 END RequestId: 13c9c708-e10b-415b-9ec0-7fc864a99bbb
+2026-12-09T05:07:32 REPORT RequestId: 13c9c708-e10b-415b-9ec0-7fc864a99bbb	Duration: 23.89 ms	Billed Duration: 24 ms	Memory Size: 512 MB	Max Memory Used: 135 MB
+2026-12-09T05:08:43 START RequestId: 81c742dd-98ee-4443-abfc-59d4d60c8c8a Version: 1
+2026-12-09T05:08:43 END RequestId: 81c742dd-98ee-4443-abfc-59d4d60c8c8a
+2026-12-09T05:08:43 REPORT RequestId: 81c742dd-98ee-4443-abfc-59d4d60c8c8a	Duration: 13.32 ms	Billed Duration: 14 ms	Memory Size: 512 MB	Max Memory Used: 135 MB
+2026-12-09T18:53:11 INIT_START Runtime Version: nodejs:22.mainline.v182	Runtime Version ARN: arn:aws:lambda:us-east-1::runtime:729bf99e9b275c846543e6d5a2c2149bebb9a59d328902e778057c9a6da7384a
+2026-12-09T18:53:12 START RequestId: 2d0b3074-b657-4588-9ec3-86f9721838ec Version: 1
+2026-12-09T18:53:12 END RequestId: 2d0b3074-b657-4588-9ec3-86f9721838ec
+2026-12-09T18:53:12 REPORT RequestId: 2d0b3074-b657-4588-9ec3-86f9721838ec	Duration: 356.31 ms	Billed Duration: 1172 ms	Memory Size: 512 MB	Max Memory Used: 132 MB	Init Duration: 815.14 ms
+2026-12-09T18:55:28 START RequestId: fcd49cf6-fd94-4736-ade1-c2c9471e6578 Version: 1
+2026-12-09T18:55:28 END RequestId: fcd49cf6-fd94-4736-ade1-c2c9471e6578
+2026-12-09T18:55:28 REPORT RequestId: fcd49cf6-fd94-4736-ade1-c2c9471e6578	Duration: 242.20 ms	Billed Duration: 243 ms	Memory Size: 512 MB	Max Memory Used: 135 MB
+2026-12-09T18:56:04 START RequestId: ab705587-a505-4afe-a76c-07e84cce14e7 Version: 1
+2026-12-09T18:56:04 END RequestId: ab705587-a505-4afe-a76c-07e84cce14e7
+2026-12-09T18:56:04 REPORT RequestId: ab705587-a505-4afe-a76c-07e84cce14e7	Duration: 156.89 ms	Billed Duration: 157 ms	Memory Size: 512 MB	Max Memory Used: 135 MB
+2026-12-09T18:56:09 START RequestId: 3d5682e8-4188-4122-945d-b2594a576767 Version: 1
+2026-12-09T18:56:09 END RequestId: 3d5682e8-4188-4122-945d-b2594a576767
+2026-12-09T18:56:09 REPORT RequestId: 3d5682e8-4188-4122-945d-b2594a576767	Duration: 29.11 ms	Billed Duration: 30 ms	Memory Size: 512 MB	Max Memory Used: 135 MB
+2026-12-09T18:56:12 START RequestId: fc1a8d58-ae4a-4c36-a678-f278709eca12 Version: 1
+2026-12-09T18:56:12 END RequestId: fc1a8d58-ae4a-4c36-a678-f278709eca12
+2026-12-09T18:56:12 REPORT RequestId: fc1a8d58-ae4a-4c36-a678-f278709eca12	Duration: 48.92 ms	Billed Duration: 49 ms	Memory Size: 512 MB	Max Memory Used: 135 MB
+2026-12-09T18:56:13 START RequestId: 84efd11f-af14-4c14-ae38-c5fe206ec96d Version: 1
+2026-12-09T18:56:13 END RequestId: 84efd11f-af14-4c14-ae38-c5fe206ec96d
+2026-12-09T18:56:13 REPORT RequestId: 84efd11f-af14-4c14-ae38-c5fe206ec96d	Duration: 24.98 ms	Billed Duration: 25 ms	Memory Size: 512 MB	Max Memory Used: 135 MB
+2026-12-09T18:56:54 START RequestId: dc294237-f111-4982-9601-8622295375ad Version: 1
+2026-12-09T18:56:54 END RequestId: dc294237-f111-4982-9601-8622295375ad
+2026-12-09T18:56:54 REPORT RequestId: dc294237-f111-4982-9601-8622295375ad	Duration: 16.65 ms	Billed Duration: 17 ms	Memory Size: 512 MB	Max Memory Used: 135 MB
+2026-12-09T20:20:14 INIT_START Runtime Version: nodejs:22.mainline.v182	Runtime Version ARN: arn:aws:lambda:us-east-1::runtime:729bf99e9b275c846543e6d5a2c2149bebb9a59d328902e778057c9a6da7384a
+2026-12-09T20:20:15 START RequestId: 41e71c0f-82b3-4ab0-af72-e13ed72099f7 Version: 1
+2026-12-09T20:20:15 END RequestId: 41e71c0f-82b3-4ab0-af72-e13ed72099f7
+2026-12-09T20:20:15 REPORT RequestId: 41e71c0f-82b3-4ab0-af72-e13ed72099f7	Duration: 331.71 ms	Billed Duration: 1078 ms	Memory Size: 512 MB	Max Memory Used: 131 MB	Init Duration: 745.57 ms
+2026-12-09T20:33:03 INIT_START Runtime Version: nodejs:22.mainline.v182	Runtime Version ARN: arn:aws:lambda:us-east-1::runtime:729bf99e9b275c846543e6d5a2c2149bebb9a59d328902e778057c9a6da7384a
+2026-12-09T20:33:04 START RequestId: 3338dbb7-ddad-4144-b484-8efd598a4f18 Version: 1
+2026-12-09T20:33:04 END RequestId: 3338dbb7-ddad-4144-b484-8efd598a4f18
+2026-12-09T20:33:04 REPORT RequestId: 3338dbb7-ddad-4144-b484-8efd598a4f18	Duration: 333.84 ms	Billed Duration: 959 ms	Memory Size: 512 MB	Max Memory Used: 136 MB	Init Duration: 624.75 ms
+2026-12-09T21:05:05 INIT_START Runtime Version: nodejs:22.mainline.v182	Runtime Version ARN: arn:aws:lambda:us-east-1::runtime:729bf99e9b275c846543e6d5a2c2149bebb9a59d328902e778057c9a6da7384a
+2026-12-09T21:05:05 START RequestId: 7cc75a94-9102-400e-92ff-59cc9d98360a Version: 1
+2026-12-09T21:05:06 END RequestId: 7cc75a94-9102-400e-92ff-59cc9d98360a
+2026-12-09T21:05:06 REPORT RequestId: 7cc75a94-9102-400e-92ff-59cc9d98360a	Duration: 353.09 ms	Billed Duration: 977 ms	Memory Size: 512 MB	Max Memory Used: 131 MB	Init Duration: 623.39 ms
+=== vista oferta ===
+{
+    "Count": 6,
+    "ScannedCount": 6,
+    "ConsumedCapacity": null
+}

@@ -2,7 +2,7 @@
 // Cada cambio de estado y su evento se guardan en UNA transacción (Outbox transaccional, D08).
 const { app } = require("@azure/functions");
 const { randomUUID } = require("node:crypto");
-const { tabla, leer, crearCloudEvent, filaOutbox, idBoleta, vistaBoleta, json } = require("../lib/comun");
+const { tabla, leer, crearCloudEvent, filaOutbox, idBoleta, vistaBoleta, medioPago, json } = require("../lib/comun");
 
 const yaExiste = (e) => e.statusCode === 409 || /EntityAlreadyExists/.test(e.message || "") || e.code === "EntityAlreadyExists";
 const conflictoEtag = (e) => e.statusCode === 412 || /UpdateConditionNotSatisfied/.test(e.message || "");
@@ -66,6 +66,7 @@ app.http("pasarelaPagar", {
     const boletaId = req.params.boletaId;
     const cuerpo = await req.json().catch(() => ({}));
     const resultado = String(cuerpo.resultado || "APROBADO").toUpperCase();
+    const medio = medioPago(cuerpo.medio);
     const t = await tabla();
     const b = await leer(boletaId, "BOLETA");
     if (!b) return json(404, { mensaje: "Boleta no encontrada" });
@@ -75,26 +76,30 @@ app.http("pasarelaPagar", {
 
     const trace = req.headers.get("traceparent");
     const ahora = new Date().toISOString();
+    if (b.estado === "RECHAZADA") {
+      return json(409, { mensaje: "La boleta ya fue rechazada por el banco; la reserva se libera", boletaId, estado: "RECHAZADA" });
+    }
     if (resultado === "RECHAZADO") {
+      const motivo = String(cuerpo.motivo || "Fondos insuficientes (simulado)").slice(0, 120);
       const ce = crearCloudEvent("PagoRechazado", {
-        boletaId, reservaId: b.reservaId, codigoEstudiante: b.codigoEstudiante, motivo: cuerpo.motivo || "Fondos insuficientes (simulado)",
+        boletaId, reservaId: b.reservaId, codigoEstudiante: b.codigoEstudiante, motivo, medio: medio.medioTipo,
       }, { correlationId: b.correlationId, trace, componente: "pasarela" });
       await t.submitTransaction([
-        ["update", { partitionKey: boletaId, rowKey: "BOLETA", estado: "RECHAZADA", rechazadaEn: ahora }, "Merge", { etag: b.etag }],
+        ["update", { partitionKey: boletaId, rowKey: "BOLETA", estado: "RECHAZADA", rechazadaEn: ahora, motivoRechazo: motivo, ...medio }, "Merge", { etag: b.etag }],
         ["create", filaOutbox(boletaId, ce)],
       ]);
-      return json(200, { boletaId, estado: "RECHAZADA" });
+      return json(200, { boletaId, estado: "RECHAZADA", motivo });
     }
 
     const pagoId = `PAG-${randomUUID().slice(0, 8).toUpperCase()}`;
     const ce = crearCloudEvent("PagoConfirmado", {
-      pagoId, boletaId, reservaId: b.reservaId, codigoEstudiante: b.codigoEstudiante, monto: b.monto, moneda: b.moneda,
+      pagoId, boletaId, reservaId: b.reservaId, codigoEstudiante: b.codigoEstudiante, monto: b.monto, moneda: b.moneda, medio: medio.medioTipo,
     }, { correlationId: b.correlationId, trace, componente: "pasarela" });
     try {
       await t.submitTransaction([
         // ETag: si dos clics llegan a la vez, solo uno puede pasar la boleta a PAGADA.
-        ["update", { partitionKey: boletaId, rowKey: "BOLETA", estado: "PAGADA", pagoId, pagadaEn: ahora }, "Merge", { etag: b.etag }],
-        ["create", { partitionKey: boletaId, rowKey: `PAGO-${pagoId}`, tipo: "PAGO", estado: "CONFIRMADO", monto: b.monto, moneda: b.moneda, pagadoEn: ahora, reservaId: b.reservaId }],
+        ["update", { partitionKey: boletaId, rowKey: "BOLETA", estado: "PAGADA", pagoId, pagadaEn: ahora, ...medio }, "Merge", { etag: b.etag }],
+        ["create", { partitionKey: boletaId, rowKey: `PAGO-${pagoId}`, tipo: "PAGO", estado: "CONFIRMADO", monto: b.monto, moneda: b.moneda, pagadoEn: ahora, reservaId: b.reservaId, ...medio }],
         ["create", filaOutbox(boletaId, ce)],
       ]);
     } catch (e) {
@@ -103,7 +108,11 @@ app.http("pasarelaPagar", {
       return json(200, { mensaje: "Pago concurrente detectado: no se realizó un segundo cobro", boletaId, pagoId: actual.pagoId, cobroDuplicadoEvitado: true });
     }
     ctx.log(JSON.stringify({ mensaje: "Pago confirmado por la pasarela", boletaId, pagoId, correlationId: b.correlationId }));
-    return json(201, { boletaId, pagoId, estado: "PAGADA", monto: b.monto, moneda: b.moneda });
+    const autorizacion = `AUT-${pagoId.slice(4)}`;
+    return json(201, {
+      boletaId, pagoId, autorizacion, estado: "PAGADA", monto: b.monto, moneda: b.moneda, pagadaEn: ahora,
+      medioPago: { tipo: medio.medioTipo, marca: medio.medioMarca ?? null, ultimos4: medio.medioUltimos4 ?? null },
+    });
   },
 });
 

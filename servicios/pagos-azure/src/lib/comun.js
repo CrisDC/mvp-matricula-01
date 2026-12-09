@@ -71,9 +71,27 @@ function vistaBoleta(b) {
   return {
     boletaId: b.partitionKey, reservaId: b.reservaId, codigoEstudiante: b.codigoEstudiante, concepto: b.concepto,
     monto: b.monto, moneda: b.moneda, estado: b.estado, pagoId: b.pagoId || null, creadaEn: b.creadaEn, pagadaEn: b.pagadaEn || null,
+    seccionId: b.seccionId || null, venceEn: b.venceEn || null, correlationId: b.correlationId || null,
+    medioPago: b.medioTipo ? { tipo: b.medioTipo, marca: b.medioMarca || null, ultimos4: b.medioUltimos4 || null } : null,
+    motivoRechazo: b.motivoRechazo || null, rechazadaEn: b.rechazadaEn || null,
   };
+}
+
+/**
+ * Medio de pago normalizado. Nunca se guarda el número completo de la tarjeta ni el CVV:
+ * solo el tipo, la marca y los últimos 4 dígitos (como haría una pasarela real con tokenización).
+ */
+function medioPago(m = {}) {
+  const tipo = ["TARJETA", "YAPE", "TRANSFERENCIA"].includes(String(m.tipo).toUpperCase()) ? String(m.tipo).toUpperCase() : "TARJETA";
+  const digitos = String(m.ultimos4 || m.numero || "").replace(/\D/g, "").slice(-4);
+  const marca = String(m.marca || "").replace(/[^A-Za-z ]/g, "").slice(0, 20) || null;
+  // Table Storage no admite propiedades nulas: solo se incluyen las que tienen valor.
+  const m2 = { medioTipo: tipo };
+  if (tipo === "TARJETA" && marca) m2.medioMarca = marca;
+  if (digitos) m2.medioUltimos4 = digitos;
+  return m2;
 }
 
 const json = (status, cuerpo, headers = {}) => ({ status, jsonBody: cuerpo, headers });
 
-module.exports = { tabla, leer, crearCloudEvent, filaOutbox, idBoleta, vistaBoleta, json, traceparent };
+module.exports = { tabla, leer, crearCloudEvent, filaOutbox, idBoleta, vistaBoleta, medioPago, json, traceparent };

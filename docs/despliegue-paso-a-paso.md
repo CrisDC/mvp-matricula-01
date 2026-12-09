@@ -214,4 +214,7 @@ Al terminar, el resumen de la ejecución muestra la consola web, la API, la URL 
 | `s3:GetBucketObjectLockConfiguration ... explicit deny in a service control policy` | `aws_s3_bucket` lee Object Lock y Learner Lab lo niega | ya resuelto con `modulos/bucket_s3_cli`; si quedó un `aws_s3_bucket` en el estado: `terraform state rm <recurso>` |
 | `Authorization_RequestDenied` al crear `azuread_application` | el tenant no deja registrar apps | `azure_tipo_identidad = "identidad-administrada"` |
 | `MissingSubscriptionRegistration` para `Microsoft.ManagedIdentity` | proveedor no registrado | `az provider register -n Microsoft.ManagedIdentity` (o pedirlo al docente) |
+| `Provider produced inconsistent final plan … azurerm_function_app_flex_consumption … site_config[0].cors` | en el primer despliegue la URL del API (origen CORS) aún no existe en el plan; bug del proveedor azurerm | lanzar un apply nuevo (no "Re-run": el plan guardado queda obsoleto). Lo ya creado se conserva y el API ya tiene URL |
+| `AADSTS700213 … repo:usuario@123/repo@456` | GitHub emite el `sub` con IDs inmutables | `github_sujeto_repo` en el bootstrap |
+| Destroy: `purging Key Vault ... deletedVaults/purge/action ... 403` | purgar exige permisos de suscripción | ya corregido (`purge_soft_delete_on_destroy = false`); el vault queda en borrado temporal 7 días. Relanzar el destroy termina limpio |
 | Aviso "terraform fmt" en CI | formato | `terraform fmt -recursive infra` y commit |

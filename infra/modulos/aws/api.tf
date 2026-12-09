@@ -90,6 +90,9 @@ resource "aws_apigatewayv2_stage" "default" {
       integracionMs = "$context.integrationLatency"
       ip            = "$context.identity.sourceIp"
       error         = "$context.error.message"
+      errorIntegra  = "$context.integrationErrorMessage"
+      statusIntegra = "$context.integration.status"
+      statusLambda  = "$context.integration.integrationStatus"
       authError     = "$context.authorizer.error"
     })
   }

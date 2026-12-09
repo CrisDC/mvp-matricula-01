@@ -1,0 +1,20 @@
+HTTP/2 404 
+date: Wed, 09 Dec 2026 20:17:11 GMT
+content-type: application/json
+content-length: 23
+apigw-requestid: IImTTglpoAMEJBQ=
+
+{"message":"Not Found"}=== consulta-oferta ===
+=== carga-oferta ===
+=== consola-web ===
+=== api ===
+2026-12-09T05:12:29 {"authError":"-","error":"Internal Server Error","integracionMs":"24","ip":"38.253.150.151","latenciaMs":"24","requestId":"IGhxwi6wIAMEVCw=","ruta":"GET /movil/oferta","status":"500"}
+2026-12-09T05:12:35 {"authError":"-","error":"Internal Server Error","integracionMs":"42","ip":"38.253.150.151","latenciaMs":"43","requestId":"IGhynj2zoAMEbQw=","ruta":"GET /movil/oferta","status":"500"}
+2026-12-09T05:12:38 {"authError":"-","error":"Internal Server Error","integracionMs":"27","ip":"38.253.150.151","latenciaMs":"27","requestId":"IGhzGgPCIAMEbkA=","ruta":"GET /movil/oferta","status":"500"}
+2026-12-09T05:12:45 {"authError":"-","error":"Internal Server Error","integracionMs":"35","ip":"38.253.150.151","latenciaMs":"35","requestId":"IGh0Qj5PIAMEVnA=","ruta":"GET /movil/oferta","status":"500"}
+2026-12-09T05:15:37 {"authError":"-","error":"Internal Server Error","integracionMs":"52","ip":"38.253.150.151","latenciaMs":"52","requestId":"IGiPFhZNIAMEc0g=","ruta":"GET /movil/oferta","status":"500"}
+2026-12-09T05:15:41 {"authError":"-","error":"Internal Server Error","integracionMs":"27","ip":"38.253.150.151","latenciaMs":"27","requestId":"IGiPqi7LoAMEcmA=","ruta":"GET /movil/oferta","status":"500"}
+2026-12-09T05:15:45 {"authError":"-","error":"Internal Server Error","integracionMs":"37","ip":"38.253.150.151","latenciaMs":"38","requestId":"IGiQRj_ioAMEc7Q=","ruta":"GET /movil/oferta","status":"500"}
+2026-12-09T18:47:44 {"authError":"-","error":"Internal Server Error","integracionMs":"72","ip":"38.253.150.151","latenciaMs":"72","requestId":"IIZMsj-MIAMEPNA=","ruta":"GET /movil/oferta","status":"500"}
+2026-12-09T18:47:46 {"authError":"-","error":"Internal Server Error","integracionMs":"84","ip":"38.253.150.151","latenciaMs":"84","requestId":"IIZNBh6VIAMEPzA=","ruta":"GET /movil/oferta","status":"500"}
+2026-12-09T18:47:48 {"authError":"-","error":"Internal Server Error","integracionMs":"80","ip":"38.253.150.151","latenciaMs":"80","requestId":"IIZNSisuoAMEZRQ=","ruta":"GET /movil/oferta","status":"500"}

@@ -56,9 +56,22 @@ export const proyectorOferta = async (evento) => {
   return { batchItemFailures: fallidos };
 };
 
+// Envoltura: cualquier error queda en el log con su causa (antes un 500 no dejaba rastro).
 export const consultaOferta = async (evento) => {
+  try {
+    return await leerOferta(evento);
+  } catch (e) {
+    log("ERROR", "Consulta de oferta falló", { error: e.name, detalle: e.message, ruta: evento?.routeKey });
+    return respuesta(500, { mensaje: "No se pudo leer la oferta", error: e.name, detalle: e.message });
+  }
+};
+
+async function leerOferta(evento) {
   const seccionId = evento.pathParameters?.seccionId;
-  const circuito = await leerEstado("sistema-academico");
+  const circuito = await leerEstado("sistema-academico").catch((e) => {
+    log("WARN", "No se pudo leer el circuito; se asume CERRADO", { error: e.name });
+    return { estado: "CERRADO" };
+  });
   const contingencia = circuito.estado !== "CERRADO";
   if (seccionId) {
     const r = await ddb.send(new GetCommand({ TableName: env.tablaVista, Key: { seccionId } }));
@@ -72,7 +85,7 @@ export const consultaOferta = async (evento) => {
     items.push(...r.Items);
     ExclusiveStartKey = r.LastEvaluatedKey;
   } while (ExclusiveStartKey);
-  items.sort((a, b) => a.seccionId.localeCompare(b.seccionId));
+  items.sort((a, b) => String(a.seccionId).localeCompare(String(b.seccionId)));
   const actualizadoEn = items.reduce((m, i) => (i.actualizadoEn > m ? i.actualizadoEn : m), "");
   return respuesta(200, {
     secciones: items,
@@ -84,7 +97,7 @@ export const consultaOferta = async (evento) => {
       ? "El Sistema Académico no responde: se muestran los cupos con su hora de actualización."
       : "Cupos actualizados por eventos (5 s o menos).",
   }, { "cache-control": "no-store" });
-};
+}
 
 export const elegibilidad = async (evento) => {
   const codigo = evento.pathParameters?.codigo;

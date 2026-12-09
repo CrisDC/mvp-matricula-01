@@ -48,7 +48,11 @@ provider "aws" {
 provider "azurerm" {
   features {
     key_vault {
-      purge_soft_delete_on_destroy    = true
+      # false: purgar exige Microsoft.KeyVault/locations/deletedVaults/purge/action a nivel de
+      # suscripción, y el pipeline solo es Contributor del RG. El Key Vault queda en borrado
+      # temporal 7 días (soft_delete_retention_days) y se elimina solo; el nombre lleva un sufijo
+      # aleatorio, así que un nuevo despliegue no choca con él.
+      purge_soft_delete_on_destroy    = false
       recover_soft_deleted_key_vaults = true
     }
   }
