@@ -11,8 +11,14 @@ on:
 permissions:
   contents: read
 
+# Una ejecución por rama: una nueva cancela la anterior (ahorra minutos de CI).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   core-aws:
+    timeout-minutes: 15
     name: Pruebas core AWS (Lambda)
     runs-on: ubuntu-latest
     defaults:
@@ -31,6 +37,7 @@ jobs:
         run: for f in src/**/*.mjs ../../pruebas/*.mjs ../consola-web/*.mjs; do node --check "$f"; done
 
   pagos-azure:
+    timeout-minutes: 15
     name: Pruebas Pagos Azure (Outbox en Azurite)
     runs-on: ubuntu-latest
     services:
@@ -54,6 +61,7 @@ jobs:
       - run: npm test
 
   terraform:
+    timeout-minutes: 15
     name: Terraform fmt y validate
     runs-on: ubuntu-latest
     steps:
@@ -79,7 +87,61 @@ jobs:
         run: |
           sed -E 's/\$\{segundos_reserva\}/900/; s/\$\{[a-z_]+\}/X/g' infra/modulos/aws/asl/saga-matricula.asl.json | jq -e '.StartAt' >/dev/null
 
+  tflint:
+    name: Lint de Terraform (tflint)
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-linters/setup-tflint@v4
+      - name: "tflint (informativo, revisa variables sin usar y tipos)"
+        working-directory: infra
+        run: |
+          tflint --init
+          tflint --recursive --format compact || echo "::warning title=tflint::Hay hallazgos de tflint, revísalos en el log"
+
+  secretos:
+    name: Escaneo de secretos (gitleaks)
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  costo-iac:
+    name: Costo de la infraestructura (Infracost)
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+    steps:
+      - name: Sin clave de Infracost
+        if: env.INFRACOST_API_KEY == ''
+        run: echo "::notice title=Infracost::Define el secreto INFRACOST_API_KEY para ver el costo de la IaC en cada PR (FinOps shift-left)"
+      - uses: actions/checkout@v4
+        if: env.INFRACOST_API_KEY != ''
+      - uses: infracost/actions/setup@v3
+        if: env.INFRACOST_API_KEY != ''
+      - name: Estimar costo del entorno mvp
+        if: env.INFRACOST_API_KEY != ''
+        run: |
+          infracost breakdown --path infra --terraform-var-file entornos/mvp.tfvars --format json --out-file infracost.json
+          infracost output --path infracost.json --format github-comment --out-file comentario.md
+          infracost output --path infracost.json --format table >> "$GITHUB_STEP_SUMMARY"
+      - name: Comentar en el PR
+        if: env.INFRACOST_API_KEY != ''
+        run: infracost comment github --path infracost.json --repo "$GITHUB_REPOSITORY" --pull-request "${{ github.event.pull_request.number }}" --github-token "${{ secrets.GITHUB_TOKEN }}" --behavior update
+
   seguridad-iac:
+    timeout-minutes: 15
     name: Seguridad de IaC (Checkov)
     runs-on: ubuntu-latest
     steps:

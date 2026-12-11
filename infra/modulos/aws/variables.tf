@@ -159,3 +159,59 @@ variable "horario_exportador" {
   type        = string
   default     = "rate(1 hour)"
 }
+
+# --- Observabilidad, seguridad y FinOps (alineación con la arquitectura C4) ---
+
+variable "metricas_negocio" {
+  description = "Publica métricas de negocio (EMF) desde las funciones. Cada métrica personalizada de CloudWatch cuesta ~US$0.30/mes; son ~12 métricas sin dimensiones."
+  type        = bool
+  default     = true
+}
+
+variable "exigir_firma_eventos" {
+  description = "true rechaza eventos entrantes sin firma HMAC (x-signature). Activar después de desplegar Azure con la firma (si no, se cortan los eventos de pago)."
+  type        = bool
+  default     = false
+}
+
+variable "retencion_logs_dias" {
+  description = "Retención de los grupos de logs (CloudWatch Logs)"
+  type        = number
+  default     = 14
+}
+
+variable "concurrencia_registro_sa" {
+  description = "Concurrencia reservada de registrar-matricula: tope de llamadas simultáneas hacia el Sistema Académico (el C4 define 20). 0 = sin tope. La SAGA reintenta si se excede."
+  type        = number
+  default     = 0
+}
+
+variable "umbral_latencia_p95_ms" {
+  description = "Alarma de latencia p95 de la API (RNF de respuesta)"
+  type        = number
+  default     = 2000
+}
+
+variable "finops_fijos_mensuales_usd" {
+  description = "Costos fijos mensuales conocidos que no salen de métricas de uso (Secrets Manager, Key Vault, etc.) para la proyección"
+  type        = number
+  default     = 1.5
+}
+
+variable "finops_cost_explorer" {
+  description = "Consulta Cost Explorer (gasto real) desde /mesa/finops. Cada consulta cuesta US$0.01; requiere permiso ce:GetCostAndUsage (no disponible en AWS Academy)."
+  type        = bool
+  default     = false
+}
+
+variable "habilitar_anomalias_costo" {
+  description = "Crea un monitor de anomalías de costo (AWS Cost Anomaly Detection) y su suscripción por correo. No disponible en AWS Academy."
+  type        = bool
+  default     = false
+}
+
+variable "finops_metricas_por_dominio" {
+  description = "Publica CostoEstimadoUSD por dominio (una métrica personalizada de ~US$0.30/mes por dominio). Falso = solo el total; el detalle por dominio sigue disponible en GET /mesa/finops."
+  type        = bool
+  default     = false
+}

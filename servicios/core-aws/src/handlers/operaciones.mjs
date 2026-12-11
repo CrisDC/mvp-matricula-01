@@ -4,6 +4,7 @@ import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { GetQueueAttributesCommand, ReceiveMessageCommand, SendMessageCommand, DeleteMessageCommand } from "@aws-sdk/client-sqs";
 import { ddb, sqs, env } from "../lib/aws.mjs";
 import { leerEstado } from "../lib/circuito.mjs";
+import { leerInterruptor, fijarInterruptor } from "../lib/interruptor.mjs";
 import { respuesta, leerCuerpo, log, ahoraIso } from "../lib/util.mjs";
 
 const CONFIG_DEFECTO = { saCaido: false, saLatenciaMs: 4000, saRechazarMatricula: false, lmsCaido: false };
@@ -44,10 +45,17 @@ async function reprocesarDlq(maximo = 100) {
 export const handler = async (evento) => {
   switch (evento.routeKey) {
     case "GET /mesa/salud": {
-      const [circuito, colaLms, dlqLms, mocks] = await Promise.all([
-        leerEstado("sistema-academico"), profundidad(env.colaLmsUrl), profundidad(env.dlqLmsUrl), leerConfigMocks(),
+      const [circuito, colaLms, dlqLms, mocks, reservas] = await Promise.all([
+        leerEstado("sistema-academico"), profundidad(env.colaLmsUrl), profundidad(env.dlqLmsUrl), leerConfigMocks(), leerInterruptor(),
       ]);
-      return respuesta(200, { sistemaAcademico: circuito, colaLms, dlqLms, mocks, consultadoEn: ahoraIso() }, { "cache-control": "no-store" });
+      return respuesta(200, { sistemaAcademico: circuito, colaLms, dlqLms, mocks, reservas, consultadoEn: ahoraIso() }, { "cache-control": "no-store" });
+    }
+    case "GET /admin/reservas":
+      return respuesta(200, await leerInterruptor(), { "cache-control": "no-store" });
+    case "PUT /admin/reservas": {
+      const { habilitadas, motivo } = leerCuerpo(evento);
+      if (typeof habilitadas !== "boolean") return respuesta(400, { mensaje: "El cuerpo debe ser { habilitadas: true|false, motivo }" });
+      return respuesta(200, await fijarInterruptor(habilitadas, motivo));
     }
     case "GET /admin/mocks":
       return respuesta(200, await leerConfigMocks());

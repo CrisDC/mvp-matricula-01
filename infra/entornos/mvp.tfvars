@@ -22,7 +22,7 @@ habilitar_registro_esquemas = false # schemas:CreateRegistry denegado; los contr
 habilitar_pitr = false
 
 # AWS Budgets sí está permitido: con un correo se crea el presupuesto con alerta al 80%.
-email_alertas           = ""
+email_alertas           = "" # con correo: presupuestos y alarmas por SNS
 presupuesto_mensual_usd = 20
 
 # FinOps: la concurrencia aprovisionada costaría ~US$43/mes del crédito de US$50.
@@ -51,3 +51,14 @@ habilitar_transfer_s3         = false
 habilitar_exportador_bigquery = true
 habilitar_consulta_programada = true # conciliación diaria (bigquery.transfers.update permitido)
 gcp_service_account_transferencias = "gh-matcsant92@utec-posgrado-01.iam.gserviceaccount.com"
+
+# ------------------------------------------------ Observabilidad y FinOps ----
+metricas_negocio             = true  # ~12 métricas personalizadas (~US$3.6/mes en total si hay tráfico)
+retencion_logs_dias          = 14
+umbral_latencia_p95_ms       = 2000
+concurrencia_registro_sa     = 0     # C4: 20. En Learner Lab la cuota total es baja; pruébalo antes de activarlo
+exigir_firma_eventos         = false # true tras desplegar Azure con la firma HMAC (si no, se rechazan los pagos)
+finops_fijos_mensuales_usd   = 1.5
+finops_cost_explorer         = false # LabRole no tiene ce:GetCostAndUsage
+finops_metricas_por_dominio  = false
+habilitar_anomalias_costo    = false # no disponible en Learner Lab

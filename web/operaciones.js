@@ -13,6 +13,7 @@ export function montarOperaciones(raiz) {
       <div><h1>Operaciones TI · Campaña 2027-1</h1><p>Métricas en vivo del core en AWS, la pasarela en Azure y la exportación a GCP. Se actualiza cada 5 s.</p></div>
       <div class="fila">
         <span class="chip ok vivo" id="o-vivo"><span class="punto"></span> En vivo</span>
+        <button class="btn" id="o-finops">Costos (FinOps)</button>
         <button class="btn" id="o-exportar">Exportar eventos a BigQuery</button>
         <button class="btn primario" id="o-abrir">Abrir campaña</button>
       </div>
@@ -25,6 +26,10 @@ export function montarOperaciones(raiz) {
     </div>
     <div class="grilla g-3" style="margin-top:16px">
       <div class="panel"><h2>Dependencias</h2><div id="o-deps"></div></div>
+      <div class="panel"><h2>Control de campaña <small>Interruptor de Reservas</small></h2>
+        <div class="caos"><span>Reservas habilitadas<small>Apágalo para frenar nuevas reservas sin afectar pagos ni matrículas en curso</small></span><label class="interruptor"><input type="checkbox" id="o-reservas" checked><span></span></label></div>
+        <p id="o-reservas-info" style="font-size:12px;color:var(--texto-2)"></p>
+      </div>
       <div class="panel"><h2>Pruebas de caos <small>mocks controlados</small></h2>
         <div class="caos"><span>Sistema Académico caído<small>Responde en 4 s → timeout 3 s → circuit breaker</small></span><label class="interruptor"><input type="checkbox" data-caos="saCaido"><span></span></label></div>
         <div class="caos"><span>Sistema Académico rechaza la matrícula<small>Compensación: devolución + liberar cupo</small></span><label class="interruptor"><input type="checkbox" data-caos="saRechazarMatricula"><span></span></label></div>
@@ -111,6 +116,10 @@ export function montarOperaciones(raiz) {
       toast(`Mensajes devueltos a la cola del LMS: ${datos.movidos ?? 0}`);
       refrescar();
     });
+    const sw = $("#o-reservas", raiz);
+    if (sw && document.activeElement !== sw && s.reservas) sw.checked = s.reservas.habilitadas !== false;
+    const info = $("#o-reservas-info", raiz);
+    if (info && s.reservas) info.textContent = s.reservas.habilitadas === false ? `Apagado${s.reservas.motivo ? ` · ${s.reservas.motivo}` : ""}${s.reservas.cambiadoEn ? ` · desde ${hora(s.reservas.cambiadoEn)}` : ""}` : "";
     for (const k of ["saCaido", "saRechazarMatricula", "lmsCaido"]) {
       const el = $(`[data-caos="${k}"]`, raiz);
       if (el && document.activeElement !== el) el.checked = !!s.mocks?.[k];
@@ -122,6 +131,14 @@ export function montarOperaciones(raiz) {
     toast(status === 200 ? `${el.checked ? "Activado" : "Desactivado"}: ${el.closest(".caos").querySelector("span").firstChild.textContent.trim()}` : `No se pudo cambiar (${status})`, status === 200 ? "" : "error");
     refrescar();
   }));
+
+  $("#o-reservas", raiz).addEventListener("change", async (e) => {
+    const habilitadas = e.target.checked;
+    const { status } = await api("PUT", "/admin/reservas", { habilitadas, motivo: habilitadas ? "" : "Pausa manual desde Operaciones TI" });
+    toast(status === 200 ? (habilitadas ? "Reservas habilitadas" : "Reservas pausadas: las nuevas solicitudes reciben 503") : `No se pudo cambiar (${status})`, status === 200 ? "" : "error");
+    refrescar();
+  });
+  $("#o-finops", raiz).addEventListener("click", () => { location.hash = "finops"; });
 
   $("#o-abrir", raiz).addEventListener("click", async (e) => {
     e.target.disabled = true;

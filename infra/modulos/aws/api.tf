@@ -4,7 +4,7 @@
 
 resource "aws_cloudwatch_log_group" "api" {
   name              = "/aws/apigateway/${local.p}-api"
-  retention_in_days = 14
+  retention_in_days = var.retencion_logs_dias
 }
 
 resource "aws_apigatewayv2_api" "api" {

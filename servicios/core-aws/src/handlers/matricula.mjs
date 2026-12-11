@@ -6,6 +6,8 @@ import { ddb, sfn, env } from "../lib/aws.mjs";
 import { publicar, traceparent as nuevoTrace } from "../lib/eventos.mjs";
 import { unaSolaVez } from "../lib/idempotencia.mjs";
 import { evaluarElegibilidad } from "../lib/elegibilidad.mjs";
+import { reservasHabilitadas } from "../lib/interruptor.mjs";
+import { metrica } from "../lib/observabilidad.mjs";
 import { sistemaAcademico, pagos } from "../lib/clientes.mjs";
 import { ErrorNombrado, log, respuesta, leerCuerpo, cabecera, ahoraIso } from "../lib/util.mjs";
 
@@ -19,12 +21,22 @@ export const iniciarMatricula = async (evento) => {
   const { codigoEstudiante, seccionId } = leerCuerpo(evento);
   if (!codigoEstudiante || !seccionId) return respuesta(400, { mensaje: "codigoEstudiante y seccionId son obligatorios" });
 
+  // Interruptor de Reservas (I5-RNF2): apagado, no se toca el inventario.
+  if (!(await reservasHabilitadas())) {
+    metrica("ReservasBloqueadasInterruptor");
+    return respuesta(503, {
+      codigo: "RESERVAS_DESHABILITADAS",
+      mensaje: "La reserva no está disponible en este momento, inténtalo en unos minutos",
+    }, { "retry-after": "60" });
+  }
+
   // Idempotency-Key del cliente = ID de correlación. Un doble clic no crea otra matrícula.
   const clave = cabecera(evento, "idempotency-key");
   if (clave && !/^[A-Za-z0-9_-]{8,64}$/.test(clave)) return respuesta(400, { mensaje: "Idempotency-Key inválida" });
   const correlationId = clave || randomUUID();
   const trace = nuevoTrace(cabecera(evento, "traceparent"));
 
+  metrica("SolicitudesMatricula");
   const eleg = await evaluarElegibilidad(codigoEstudiante, seccionId);
   if (eleg.seccionNoExiste) return respuesta(404, { mensaje: eleg.motivos[0] });
   if (!eleg.elegible) return respuesta(422, { mensaje: "No cumple los requisitos de la sección", motivos: eleg.motivos });
@@ -93,10 +105,12 @@ async function reservar({ correlationId, codigoEstudiante, seccionId, traceparen
       const existente = await leerReserva(correlationId);
       if (existente?.estado === "RESERVADA") return { ...(await datosSeccion(seccionId)), reservaId: correlationId, venceEn: existente.venceEn };
     }
+    if (cupo === "ConditionalCheckFailed") metrica("ReservasSinCupo");
     if (cupo === "ConditionalCheckFailed") throw new ErrorNombrado("SinCupo", `La sección ${seccionId} no tiene cupos`);
     if (lock === "ConditionalCheckFailed") throw new ErrorNombrado("ReservaDuplicada", "El estudiante ya tiene una reserva o matrícula activa en la sección");
     throw new ErrorNombrado("ErrorTransitorio", `Transacción cancelada: ${e.message}`);
   }
+  metrica("ReservasCreadas");
   const seccion = await datosSeccion(seccionId);
   await publicar("ReservaCreada", { reservaId: correlationId, codigoEstudiante, seccionId, venceEn, cuposRestantes: seccion.cuposRestantes },
     { correlationId, trace: traceparent, componente: "reservas" });
@@ -139,6 +153,7 @@ async function liberar({ correlationId, motivo = "ERROR_TECNICO", traceparent })
     if (e.name === "TransactionCanceledException") return { liberada: false, idempotente: true, estado: reserva.estado };
     throw e;
   }
+  metrica(estadoFinal === "VENCIDA" ? "ReservasVencidas" : "ReservasLiberadas");
   await publicar("ReservaLiberada", { reservaId: correlationId, codigoEstudiante: reserva.codigoEstudiante, seccionId: reserva.seccionId, motivo },
     { correlationId, trace: traceparent, componente: "reservas" });
   return { liberada: true, estado: estadoFinal };
@@ -178,6 +193,7 @@ async function devolver(datosPago, motivo, correlationId, trace) {
   const r = await pagos("/api/devoluciones", { ...datosPago, motivo }, {
     idempotencyKey: `dev-${datosPago.pagoId}`, correlationId, traceparent: trace,
   });
+  metrica("DevolucionesSolicitadas");
   await publicar("DevolucionSolicitada", { pagoId: datosPago.pagoId, boletaId: datosPago.boletaId, monto: datosPago.monto, motivo },
     { correlationId, trace, componente: "orquestador" });
   return r;
@@ -189,6 +205,7 @@ export const confirmarPago = async (eventoEb) => {
   const correlationId = ce.correlationid;
   const r = await unaSolaVez(`confirmarPago#${ce.id}`, () => procesarPago(tipo, ce));
   if (r.duplicado) {
+    metrica("EventosDuplicadosIgnorados");
     log("WARN", "Evento de pago repetido: se ignora (consumidor idempotente)", { eventoId: ce.id, tipo, correlationId });
     await publicar("EventoDuplicadoIgnorado", { eventoId: ce.id, tipoOriginal: tipo, consumidor: "ConfirmarPago" },
       { correlationId, trace: ce.traceparent, componente: "confirmar-pago" });
@@ -257,14 +274,22 @@ export const registrarMatricula = async ({ correlationId, codigoEstudiante, secc
   try {
     r = await sistemaAcademico("registrarMatricula", { reservaId: correlationId, codigoEstudiante, seccionId, pagoId: pago.pagoId });
   } catch (e) {
-    if (e.name === "RechazoSistemaAcademico") throw new ErrorNombrado("MatriculaRechazada", e.message);
+    if (e.name === "RechazoSistemaAcademico") {
+      metrica("MatriculasRechazadas");
+      throw new ErrorNombrado("MatriculaRechazada", e.message);
+    }
     throw new ErrorNombrado("ErrorTransitorio", `Sistema Académico no disponible: ${e.message}`);
   }
-  await ddb.send(new UpdateCommand({
+  const actualizada = await ddb.send(new UpdateCommand({
     TableName: env.tablaReservas, Key: { pk: correlationId },
     UpdateExpression: "SET estado = :m, matriculaId = :id, matriculadaEn = :t REMOVE taskToken",
     ExpressionAttributeValues: { ":m": "MATRICULADA", ":id": r.data.matriculaId, ":t": ahoraIso() },
+    ReturnValues: "ALL_NEW",
   }));
+  metrica("MatriculasConfirmadas");
+  // Tiempo de punta a punta (reserva -> matrícula): meta del caso, menos de 12 minutos.
+  const creada = Date.parse(actualizada?.Attributes?.creadaEn ?? "");
+  if (Number.isFinite(creada)) metrica("TiempoMatriculaSeg", Math.round((Date.now() - creada) / 1000), "Seconds");
   return { matriculaId: r.data.matriculaId };
 };
 

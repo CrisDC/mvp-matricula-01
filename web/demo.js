@@ -28,6 +28,7 @@ const st = {
   abierta: false,
   cupos: new Map(),
   actualizado: new Map(),
+  reservas: { habilitadas: true, motivo: "", cambiadoEn: null },
   mocks: { saCaido: false, saLatenciaMs: 4000, saRechazarMatricula: false, lmsCaido: false },
   circuito: { estado: "CERRADO", fallas: 0 },
   matriculas: new Map(),
@@ -319,6 +320,7 @@ export async function apiDemo(metodo, ruta, cuerpo = {}, cabeceras = {}) {
     const s = seccion(cuerpo.seccionId);
     if (!s) return r(404, { mensaje: "La sección no existe" });
     if (st.cupos.get(s[0]) <= 0) return r(409, { mensaje: "Sección sin cupos" });
+    if (!st.reservas.habilitadas) return r(503, { codigo: "RESERVAS_DESHABILITADAS", mensaje: "La reserva no está disponible en este momento, inténtalo en unos minutos" });
     iniciar(cuerpo.codigoEstudiante, cuerpo.seccionId, corr);
     return r(202, { correlationId: corr, estado: "EN_PROCESO", elegibilidad: { provisional: st.mocks.saCaido } });
   }
@@ -347,7 +349,28 @@ export async function apiDemo(metodo, ruta, cuerpo = {}, cabeceras = {}) {
   if (clave === "GET /mesa/metricas") return r(200, agregar());
   if (clave === "GET /mesa/salud") {
     if (!st.mocks.saCaido && st.circuito.estado !== "CERRADO") st.circuito = { estado: "CERRADO", fallas: 0 };
-    return r(200, { sistemaAcademico: st.circuito, colaLms: { visibles: 0, enVuelo: st.mocks.lmsCaido ? 1 : 0 }, dlqLms: { visibles: st.dlq.length, enVuelo: 0 }, mocks: st.mocks, consultadoEn: iso() });
+    return r(200, { sistemaAcademico: st.circuito, colaLms: { visibles: 0, enVuelo: st.mocks.lmsCaido ? 1 : 0 }, dlqLms: { visibles: st.dlq.length, enVuelo: 0 }, mocks: st.mocks, reservas: st.reservas, consultadoEn: iso() });
+  }
+  if (clave === "GET /admin/reservas") return r(200, st.reservas);
+  if (clave === "PUT /admin/reservas") {
+    if (typeof cuerpo.habilitadas !== "boolean") return r(400, { mensaje: "habilitadas debe ser true o false" });
+    st.reservas = { habilitadas: cuerpo.habilitadas, motivo: cuerpo.motivo || "", cambiadoEn: iso() };
+    return r(200, st.reservas);
+  }
+  if (clave === "GET /mesa/finops") {
+    const total = st.matriculas.size;
+    const api = 40 + total * 12, lambda = 0.0004 * api, dynamo = 0.00002 * api, saga = 0.0003 * total, apiGw = 0.000001 * api;
+    const suma = lambda + dynamo + saga + apiGw;
+    const matriculas = [...st.matriculas.values()].filter((m) => m.estado === "COMPLETADA").length;
+    return r(200, {
+      estimado: true, moneda: "USD", nota: "Datos simulados del modo demostración.", periodo: { desde: iso(Date.now() - 86400000), hasta: iso(), horas: 24 },
+      total: suma, porServicio: { lambda, apiGateway: apiGw, dynamodb: dynamo, stepFunctions: saga, sqs: 0, firehose: 0 },
+      porDominio: { reservas: lambda * 0.4 + saga, "oferta-cupos": lambda * 0.4 + dynamo, "canales-api": apiGw, trazabilidad: lambda * 0.2 },
+      lambdaPorFuncion: {}, uso: { invocacionesLambda: api * 3, solicitudesApi: api, ejecucionesSaga: total, mensajesSqs: matriculas, unidadesLectura: 0, unidadesEscritura: 0, bytesFirehose: 0, matriculas },
+      costoPorMatricula: matriculas ? suma / matriculas : null,
+      proyeccionMensual: { variableMensual: suma * 30, fijosMensuales: 1.5, total: suma * 30 + 1.5 }, presupuestoMensual: 20, porcentajePresupuesto: Math.round(((suma * 30 + 1.5) / 20) * 1000) / 10,
+      recomendaciones: [], gastoReal: null, consultadoEn: iso(),
+    });
   }
   if (clave === "PUT /admin/mocks") { Object.assign(st.mocks, cuerpo); return r(200, st.mocks); }
   if (clave === "POST /admin/campana/abrir") { abrir(); return r(200, { mensaje: "Campaña abierta: oferta y cupos cargados", secciones: SECCIONES.length }); }

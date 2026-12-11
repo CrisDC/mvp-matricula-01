@@ -62,6 +62,16 @@ module "aws" {
   habilitar_registro_esquemas = var.habilitar_registro_esquemas
   habilitar_pitr              = var.habilitar_pitr
 
+  metricas_negocio           = var.metricas_negocio
+  exigir_firma_eventos       = var.exigir_firma_eventos
+  retencion_logs_dias        = var.retencion_logs_dias
+  concurrencia_registro_sa   = var.concurrencia_registro_sa
+  umbral_latencia_p95_ms     = var.umbral_latencia_p95_ms
+  finops_fijos_mensuales_usd = var.finops_fijos_mensuales_usd
+  finops_cost_explorer       = var.finops_cost_explorer
+  finops_metricas_por_dominio = var.finops_metricas_por_dominio
+  habilitar_anomalias_costo  = var.habilitar_anomalias_costo
+
   gcp_proyecto       = var.gcp_project
   gcp_dataset_bronze = "${replace(local.prefijo, "-", "_")}_bronze"
   gcp_wif_audiencia  = local.gcp_wif_audiencia

@@ -44,7 +44,7 @@ data "archive_file" "consola" {
 
 resource "aws_cloudwatch_log_group" "consola" {
   name              = "/aws/lambda/${local.p}-consola-web"
-  retention_in_days = 14
+  retention_in_days = var.retencion_logs_dias
 }
 
 resource "aws_iam_role" "consola" {

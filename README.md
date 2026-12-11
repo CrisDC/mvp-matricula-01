@@ -126,7 +126,14 @@ Para el tablero de Tesorería, conecta Looker Studio a `conciliacion_diaria` y `
 
 ## Costos y limpieza
 
-Casi todo es pago por uso y cuesta centavos con el tráfico de la demo. El mayor cargo fijo es Service Bus Standard (cobro base por hora mientras exista el namespace); le siguen Secrets Manager, el tablero de CloudWatch y Log Analytics. Con `email_alertas` se crea un presupuesto mensual de AWS con aviso al 80%. Al terminar la demo, ejecuta el workflow **Terraform MVP** con `destroy` y la confirmación `destruir-mvp`.
+Casi todo es pago por uso y cuesta centavos con el tráfico de la demo. El mayor cargo fijo es Service Bus Standard (cobro base por hora mientras exista el namespace); le siguen Secrets Manager, el tablero de CloudWatch y Log Analytics. Con `email_alertas` se crean presupuestos mensuales de AWS (pronóstico al 80 % y gasto real al 50, 80 y 100 %); la vista FinOps de la consola estima el costo por servicio y por matrícula (ver `docs/finops.md`). Al terminar la demo, ejecuta el workflow **Terraform MVP** con `destroy` y la confirmación `destruir-mvp`.
+
+## Arquitectura, observabilidad y FinOps
+
+- [`docs/arquitectura-c4/`](docs/arquitectura-c4/README.md): diseño de referencia (C4 niveles 1 a 3).
+- [`docs/alineacion-arquitectura.md`](docs/alineacion-arquitectura.md): qué cubre el MVP por iniciativa (5, 6, 9), qué es aproximado y qué brechas siguen abiertas.
+- [`docs/observabilidad.md`](docs/observabilidad.md): logs correlacionados, spans, métricas de negocio, alarmas y tableros.
+- [`docs/finops.md`](docs/finops.md): costo por servicio, dominio y matrícula, presupuestos y anomalías.
 
 ## Diferencias del MVP frente al TO BE
 

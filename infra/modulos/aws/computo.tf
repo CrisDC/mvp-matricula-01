@@ -9,7 +9,7 @@ data "archive_file" "core" {
 resource "aws_cloudwatch_log_group" "fn" {
   for_each          = local.funciones
   name              = "/aws/lambda/${local.nombre_fn[each.key]}"
-  retention_in_days = 14
+  retention_in_days = var.retencion_logs_dias
   tags              = { Dominio = each.value.dominio }
 }
 
@@ -78,6 +78,8 @@ resource "aws_lambda_function" "fn" {
   timeout          = each.value.timeout
   memory_size      = each.value.memoria
   publish          = each.value.campana
+  # Tope de concurrencia hacia el Sistema Académico (C4: 20 llamadas simultáneas). -1 = sin tope.
+  reserved_concurrent_executions = each.key == "registrar-matricula" && var.concurrencia_registro_sa > 0 ? var.concurrencia_registro_sa : -1
 
   environment {
     variables = local.entorno
@@ -139,7 +141,7 @@ resource "aws_iam_role_policy" "scheduler" {
   role  = aws_iam_role.scheduler[0].id
   policy = jsonencode({
     Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "lambda:InvokeFunction", Resource = [aws_lambda_function.fn["alerta-pagos-sin-matricula"].arn, aws_lambda_function.fn["exportador-bigquery"].arn] }]
+    Statement = [{ Effect = "Allow", Action = "lambda:InvokeFunction", Resource = [aws_lambda_function.fn["alerta-pagos-sin-matricula"].arn, aws_lambda_function.fn["exportador-bigquery"].arn, aws_lambda_function.fn["finops"].arn] }]
   })
 }
 
@@ -168,6 +170,21 @@ resource "aws_scheduler_schedule" "exportador" {
   }
   target {
     arn      = aws_lambda_function.fn["exportador-bigquery"].arn
+    role_arn = local.crear_roles ? aws_iam_role.scheduler[0].arn : var.rol_existente_arn
+  }
+}
+
+# ---------------------------------------------------------------------------
+# FinOps: cada hora estima el costo por dominio y lo publica como métrica.
+# ---------------------------------------------------------------------------
+resource "aws_scheduler_schedule" "finops" {
+  name                = "${local.p}-finops-costo-estimado"
+  schedule_expression = "rate(1 hour)"
+  flexible_time_window {
+    mode = "OFF"
+  }
+  target {
+    arn      = aws_lambda_function.fn["finops"].arn
     role_arn = local.crear_roles ? aws_iam_role.scheduler[0].arn : var.rol_existente_arn
   }
 }
