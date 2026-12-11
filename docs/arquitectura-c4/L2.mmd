@@ -1,0 +1,102 @@
+%%{init: {"theme":"base","layout":"elk","elk":{"mergeEdges":false,"cycleBreakingStrategy":"GREEDY","nodePlacementStrategy":"NETWORK_SIMPLEX","hierarchyHandling":"INCLUDE_CHILDREN"},"flowchart":{"curve":"basis","nodeSpacing":55,"rankSpacing":80,"htmlLabels":true},"themeVariables":{"fontFamily":"Arial","fontSize":"14px","edgeLabelBackground":"#FFFFFF","lineColor":"#334155","clusterBkg":"#F8FAFC","clusterBorder":"#64748B"}}}%%
+flowchart LR
+  classDef person fill:#1E293B,stroke:#0F172A,color:#fff
+  classDef new fill:#10B981,stroke:#047857,color:#000,stroke-width:2px
+  classDef newdb fill:#A7F3D0,stroke:#047857,color:#000,stroke-width:2px
+  classDef newq fill:#6EE7B7,stroke:#047857,color:#000,stroke-width:2px
+  classDef mod fill:#FBBF24,stroke:#B45309,color:#000,stroke-width:2px
+  classDef ext fill:#CBD5E1,stroke:#64748B,color:#000
+  classDef extdb fill:#E2E8F0,stroke:#64748B,color:#000
+  estudiante(["<b>Estudiante</b><br/>[Persona]<br/>Consulta cupos, reserva y paga"]):::person
+  estudiante2(["<b>Estudiante</b><br/>[Persona]<br/>Paga la boleta (checkout web)"]):::person
+  tesoreria(["<b>Tesorería</b><br/>[Persona]<br/>Recibe el reporte diario"]):::person
+  mesa(["<b>Mesa de Ayuda</b><br/>[Persona]<br/>Rastrea una matrícula"]):::person
+  ops(["<b>Operaciones TI</b><br/>[Persona]<br/>Vigila y atiende alertas"]):::person
+
+    app["<b>App Móvil Estudiante</b><br/>[Contenedor: iOS/Android · proveedor · MODIFICAR]<br/>Cupos, reserva y estado.<br/>Consulta cada 5 s con ETag; envía Idempotency-Key"]:::mod
+
+  subgraph AWS["☁ AWS · EEUU · Multi-AZ · Plataforma de Matrícula y Cupos (NUEVO)"]
+      cdn["<b>Borde Web</b><br/>[Contenedor: CloudFront + AWS WAF + Shield Standard]<br/>TLS 1.2+, límite de tasa, anti-bots"]:::new
+      apigw["<b>API de Matrícula</b><br/>[Contenedor: API Gateway HTTP API]<br/>Único punto de entrada REST /v1.<br/>Valida el JWT y limita el caudal"]:::new
+      cognito["<b>Directorio de Estudiantes</b><br/>[Contenedor: Amazon Cognito User Pool]<br/>Login institucional. JWT con student_id"]:::new
+      ident["<b>Identidad del Estudiante</b><br/>[Contenedor: Lambda + DynamoDB]<br/>ID maestro: DNI, código, correo,<br/>usuario LMS, cuenta financiera"]:::new
+      cupos["<b>Servicio de Cupos y Reservas</b><br/>[Contenedor: Lambda Node.js 20]<br/>Consulta (lectura); reserva, libera<br/>y expira (escritura)"]:::new
+      inventario[("<b>Inventario de Cupos y Reservas</b><br/>[Contenedor: DynamoDB on-demand + Streams]<br/>Fuente de verdad del cupo y de la reserva")]:::newdb
+      cache[("<b>Caché de Cupos</b><br/>[Contenedor: ElastiCache Valkey Multi-AZ]<br/>Cupos con 5 s o menos de antigüedad")]:::newdb
+      replica[("<b>Réplica de Lectura del Sistema Académico</b><br/>[Contenedor: AWS DMS + Aurora PostgreSQL]<br/>Catálogo, prerrequisitos, vacante y deuda")]:::newdb
+      orq["<b>Orquestador de Matrícula</b><br/>[Contenedor: Step Functions Standard + Lambda]<br/>Saga reserva → pago → matrícula,<br/>con compensación (devolución)"]:::new
+      pagosint["<b>Integración con Pagos Digitales</b><br/>[Contenedor: API Gateway mTLS + Lambda]<br/>Cliente de pagos y receptor de webhooks<br/>(valida firma, deduplica)"]:::new
+      colasa>"<b>Cola de Inscripciones</b><br/>[Contenedor: SQS FIFO + DLQ]<br/>Absorbe picos; protege al SA"]:::newq
+      adapsa["<b>Adaptador del Sistema Académico</b><br/>[Contenedor: Lambda en VPC]<br/>Llama a la API del Registro<br/>a ritmo controlado"]:::new
+      concil["<b>Conciliación de Pagos</b><br/>[Contenedor: EventBridge Scheduler + Step Functions]<br/>Cada día compara pagos vs matrículas<br/>y dispara devoluciones"]:::new
+      bus>"<b>Bus de Eventos</b><br/>[Contenedor: EventBridge + Schema Registry + Archive]<br/>Eventos de dominio versionados"]:::newq
+      lmsint["<b>Integración LMS</b><br/>[Contenedor: SQS + Lambda]<br/>Altas y bajas con reintentos y DLQ"]:::new
+      notif["<b>Notificaciones</b><br/>[Contenedor: Lambda + SES + SNS Mobile Push]<br/>Correo y push; reportes a Tesorería"]:::new
+      traza[("<b>Trazabilidad de Transacciones</b><br/>[Contenedor: Lambda + DynamoDB + Firehose a S3]<br/>Línea de tiempo por ID de correlación")]:::newdb
+      consola["<b>Consola de Operación</b><br/>[Contenedor: Managed Grafana + CloudWatch + X-Ray]<br/>Tableros y alertas de TODOS los contenedores"]:::new
+  end
+
+  app2["<b>App Móvil Estudiante</b><br/>[Contenedor · mismo de arriba]<br/>Recibe la notificación push"]:::mod
+  subgraph AZ["☁ Microsoft Azure · EEUU · se mantiene"]
+    pagos["<b>Pagos Digitales</b><br/>[Contenedor: API Management + Azure Functions + Azure SQL · MODIFICAR]<br/>Boleta, cobro, devolución y webhooks"]:::mod
+  end
+
+  subgraph ONP["🏢 On-premise · Centro de Datos Lima · se mantiene"]
+    saapi["<b>API Registro Académico</b><br/>[Contenedor: .NET REST sobre IIS · NUEVO en I18]<br/>Matrícula idempotente por reservationId"]:::mod
+    saout["<b>Publicador de Eventos</b><br/>[Contenedor: .NET Worker · NUEVO en I18]<br/>Lee la tabla Outbox y publica"]:::mod
+    sadb[("<b>BD Académica</b><br/>[Contenedor: SQL Server con CDC]<br/>Secciones, cupos, matrículas, Outbox")]:::extdb
+    findb[("<b>BD Financiera</b><br/>[Contenedor: SQL Server con CDC]<br/>Deuda y plan de pago")]:::extdb
+  end
+
+  subgraph SAAS["SaaS y otras nubes · se mantienen"]
+    lms["<b>LMS</b><br/>[Contenedor: API REST SaaS]<br/>Aula virtual"]:::ext
+    gcp["<b>Plataforma analítica</b><br/>[Contenedor: Pub/Sub + BigQuery en GCP]"]:::ext
+    entra["<b>Microsoft Entra ID</b><br/>[Contenedor: SaaS]<br/>Identidad del personal"]:::ext
+  end
+
+  %% ① Consulta y reserva (R)
+  estudiante -->|"R1 · Usa la app<br/>[iOS/Android]"| app
+  app -->|"R2 · Inicia sesión<br/>[OIDC Auth Code + PKCE · HTTPS]"| cognito
+  app -->|"R3 · GET cupos / POST reserva<br/>[HTTPS/JSON · Bearer JWT (firma validada con JWKS de Cognito)]"| cdn
+  cdn -->|"R4 · Reenvía solicitudes limpias<br/>[HTTPS · origen protegido]"| apigw
+  cognito -->|"Obtiene student_id al emitir el token<br/>[Lambda trigger]"| ident
+  apigw -->|"R5 · Invoca la ruta<br/>[Lambda proxy · IAM]"| cupos
+  cupos -->|"R6 · Lee cupos<br/>[RESP3 sobre TLS]"| cache
+  cupos -->|"R7 · Valida prerrequisitos, vacante y deuda<br/>[SQL · TLS · solo lectura]"| replica
+  cupos <-->|"R8 · Reserva o libera cupo<br/>[DynamoDB TransactWriteItems]"| inventario
+  inventario -->|"R9 · Proyecta cambios de cupo<br/>[DynamoDB Streams → Lambda]"| cache
+  cupos -->|"R10 · Inicia la saga de pago<br/>[Step Functions StartExecution]"| orq
+  bus -->|"SeccionActualizada, MatriculaManualRegistrada<br/>[Regla EventBridge → SQS → Lambda]"| cupos
+  sadb -.->|"CDC secciones, horarios, prerrequisitos<br/>[AWS DMS · VPN IPsec]"| replica
+  findb -.->|"CDC deuda y plan de pago<br/>[AWS DMS · VPN IPsec]"| replica
+
+  %% ③ Pago y matrícula (P)
+  orq -->|"P1 · Crea boleta o pide devolución<br/>[Lambda invoke]"| pagosint
+  pagosint -->|"P2 · POST /boletas · /reversas<br/>[HTTPS/JSON · OAuth 2.0 · Idempotency-Key]"| pagos
+  estudiante2 -->|"P3 · Paga en el checkout<br/>[HTTPS]"| pagos
+  pagos -->|"P4 · Webhook payment.confirmed / rejected / refunded<br/>[HTTPS · mTLS · firma HMAC-SHA256]"| pagosint
+  pagosint -->|"P5 · Reanuda la saga<br/>[SendTaskSuccess / SendTaskFailure]"| orq
+  orq -->|"P6 · Cambia el estado de la reserva<br/>[DynamoDB UpdateItem condicional]"| inventario
+  orq -->|"P7 · Encola RegistrarMatricula<br/>[SQS SendMessage FIFO]"| colasa
+  colasa -->|"P8 · Entrega con concurrencia limitada<br/>[Lambda event source mapping]"| adapsa
+  adapsa -->|"P9 · POST /v1/matriculas<br/>[HTTPS · mTLS por VPN · Idempotency-Key]"| saapi
+  saapi -->|"Escribe matrícula + Outbox<br/>[SQL local]"| sadb
+  adapsa -->|"P10 · Informa el resultado<br/>[SendTaskSuccess / SendTaskFailure]"| orq
+  orq -->|"P11 · Publica MatriculaConfirmada, MatriculaRechazada, PagoPorDevolver...<br/>[EventBridge PutEvents]"| bus
+  concil -->|"Consulta pagos del día<br/>[HTTPS/JSON · OAuth 2.0]"| pagos
+  concil -->|"Inicia devolución de pagos sin matrícula<br/>[StartExecution]"| orq
+
+  %% ④ Eventos, notificaciones y operación (E)
+  sadb -->|"Lee la tabla Outbox cada 1 s<br/>[SQL local]"| saout
+  saout -->|"E1 · Publica SeccionCambiada, DocenteReasignado...<br/>[PutEvents · HTTPS por VPN + VPC endpoint]"| bus
+  bus -->|"E2 · Matrícula y cambios de sección<br/>[Regla → SQS]"| lmsint
+  lmsint -->|"E3 · Altas y bajas de alumnos y docentes<br/>[HTTPS/JSON · OAuth 2.0 · TLS 1.2+]"| lms
+  bus -->|"E4 · Eventos de estado<br/>[Regla → Lambda]"| notif
+  notif -->|"E5 · Push<br/>[SNS → APNs/FCM]"| app2
+  notif -->|"E6 · Reporte y alertas<br/>[SES · correo]"| tesoreria
+  bus -->|"E7 · Todos los eventos<br/>[API Destination → Pub/Sub HTTPS]"| gcp
+  bus -->|"E8 · Todos los eventos<br/>[Regla → Lambda]"| traza
+  consola -->|"E9 · Lee la línea de tiempo<br/>[HTTPS API · IAM]"| traza
+  mesa -->|"E10 · Consulta la traza<br/>[HTTPS]"| consola
+  ops <-->|"E11 · Revisa tableros / recibe alertas<br/>[HTTPS · SNS → Teams y correo]"| consola
+  entra -->|"E13 · SSO del personal<br/>[SAML 2.0 · IAM Identity Center]"| consola

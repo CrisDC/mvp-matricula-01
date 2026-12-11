@@ -2,7 +2,7 @@
 
 resource "aws_cloudwatch_log_group" "saga" {
   name              = "/aws/vendedlogs/states/${local.saga}"
-  retention_in_days = 14
+  retention_in_days = var.retencion_logs_dias
 }
 
 data "aws_iam_policy_document" "sfn_confianza" {

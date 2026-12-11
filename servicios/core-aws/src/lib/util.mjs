@@ -1,4 +1,5 @@
 // Utilidades HTTP, errores de negocio y logs estructurados.
+import { contextoActual } from "./observabilidad.mjs";
 
 /** Error con nombre propio: Step Functions lo usa como errorType en Retry/Catch. */
 export class ErrorNombrado extends Error {
@@ -9,8 +10,16 @@ export class ErrorNombrado extends Error {
   }
 }
 
+/**
+ * Log estructurado (una línea JSON). Dentro de una invocación instrumentada agrega solo
+ * servicio, correlationId, trace_id y span_id; los campos explícitos tienen prioridad.
+ */
 export function log(nivel, mensaje, campos = {}) {
-  console.log(JSON.stringify({ nivel, mensaje, ts: new Date().toISOString(), ...campos }));
+  const c = contextoActual();
+  const contexto = c
+    ? { servicio: c.servicio, ...(c.correlationId ? { correlationId: c.correlationId } : {}), trace_id: c.traceId, span_id: c.spanId }
+    : {};
+  console.log(JSON.stringify({ nivel, mensaje, ts: new Date().toISOString(), ...contexto, ...campos }));
 }
 
 /** Respuesta para API Gateway HTTP API (payload 2.0). */

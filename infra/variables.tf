@@ -171,3 +171,59 @@ variable "habilitar_exportador_bigquery" {
   type        = bool
   default     = true
 }
+
+# --- Observabilidad, seguridad y FinOps ---
+
+variable "metricas_negocio" {
+  description = "Publica métricas de negocio (EMF); ~US$0.30/mes por métrica"
+  type        = bool
+  default     = true
+}
+
+variable "exigir_firma_eventos" {
+  description = "Rechaza eventos sin firma HMAC. Activar tras desplegar Azure con firma"
+  type        = bool
+  default     = false
+}
+
+variable "retencion_logs_dias" {
+  description = "Retención de logs en días"
+  type        = number
+  default     = 14
+}
+
+variable "concurrencia_registro_sa" {
+  description = "Tope de llamadas simultáneas al Sistema Académico (C4: 20). 0 = sin tope"
+  type        = number
+  default     = 0
+}
+
+variable "umbral_latencia_p95_ms" {
+  description = "Umbral de la alarma de latencia p95"
+  type        = number
+  default     = 2000
+}
+
+variable "finops_fijos_mensuales_usd" {
+  description = "Costos fijos mensuales conocidos para la proyección"
+  type        = number
+  default     = 1.5
+}
+
+variable "finops_cost_explorer" {
+  description = "Consulta Cost Explorer desde /mesa/finops (US$0.01 por consulta)"
+  type        = bool
+  default     = false
+}
+
+variable "habilitar_anomalias_costo" {
+  description = "Cost Anomaly Detection (no disponible en AWS Academy)"
+  type        = bool
+  default     = false
+}
+
+variable "finops_metricas_por_dominio" {
+  description = "Publica CostoEstimadoUSD por dominio (una métrica personalizada de ~US$0.30/mes por dominio). Falso = solo el total; el detalle por dominio sigue disponible en GET /mesa/finops."
+  type        = bool
+  default     = false
+}

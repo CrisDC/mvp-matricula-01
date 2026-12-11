@@ -1,0 +1,43 @@
+%%{init: {"theme":"base","layout":"elk","elk":{"mergeEdges":false,"nodePlacementStrategy":"NETWORK_SIMPLEX"},"flowchart":{"curve":"basis","nodeSpacing":60,"rankSpacing":80,"htmlLabels":true},"themeVariables":{"fontFamily":"Arial","fontSize":"14px","edgeLabelBackground":"#FFFFFF","lineColor":"#334155"}}}%%
+flowchart LR
+  classDef person fill:#1E293B,stroke:#0F172A,color:#fff
+  classDef sysnew fill:#10B981,stroke:#047857,color:#000,stroke-width:4px
+  classDef sysmod fill:#FBBF24,stroke:#B45309,color:#000,stroke-width:2px
+  classDef sysext fill:#CBD5E1,stroke:#64748B,color:#000
+
+  estudiante(["<b>Estudiante de posgrado</b><br/>[Persona]<br/>Consulta cupos, reserva secciones,<br/>paga y se matricula"]):::person
+  registros(["<b>Registros Académicos</b><br/>[Persona]<br/>Define secciones, horarios y cupos"]):::person
+  tesoreria(["<b>Tesorería</b><br/>[Persona]<br/>Revisa diferencias entre<br/>pagos y matrículas"]):::person
+  mesa(["<b>Mesa de Ayuda</b><br/>[Persona]<br/>Rastrea una matrícula<br/>de punta a punta"]):::person
+  ops(["<b>Operaciones TI</b><br/>[Persona]<br/>Vigila la campaña<br/>y atiende alertas"]):::person
+  docente(["<b>Docente</b><br/>[Persona]<br/>Ve sus secciones y alumnos"]):::person
+
+  app["<b>App Móvil Estudiante</b><br/>[Sistema · AWS · MODIFICAR]<br/>Canal del estudiante (proveedor)"]:::sysmod
+  plataforma["<b>Plataforma de Matrícula y Cupos</b><br/>[Sistema · AWS · NUEVO]<br/>Muestra cupos en tiempo real, reserva secciones 15 min,<br/>coordina pago y matrícula y avisa a los demás sistemas"]:::sysnew
+
+  sa["<b>Sistema Académico</b><br/>[Sistema · On-premise Lima · MODIFICAR]<br/>Registro oficial de matrícula, secciones y cupos"]:::sysmod
+  fin["<b>Módulo Financiero</b><br/>[Sistema · On-premise Lima · sin cambios]<br/>Deuda y plan de pago"]:::sysext
+  pagos["<b>Pagos Digitales</b><br/>[Sistema · Azure · MODIFICAR]<br/>Cobros y devoluciones"]:::sysmod
+  banco["<b>Pasarelas bancarias</b><br/>[Externo]<br/>Tarjetas y transferencias"]:::sysext
+  lms["<b>LMS</b><br/>[SaaS · sin cambios]<br/>Aula virtual"]:::sysext
+  gcp["<b>Plataforma analítica</b><br/>[GCP BigQuery · sin cambios]<br/>Analítica educativa"]:::sysext
+  entra["<b>Microsoft Entra ID</b><br/>[SaaS · sin cambios]<br/>Identidad del personal (SSO)"]:::sysext
+
+  estudiante -->|"1 · Usa la app<br/>[App iOS/Android]"| app
+  app -->|"2 · Consulta cupos y reserva<br/>[HTTPS/JSON · OAuth 2.0]"| plataforma
+  plataforma -->|"9 · Avisa el estado<br/>[Push APNs/FCM]"| app
+  plataforma -->|"3 · Crea boleta / pide devolución<br/>[HTTPS/JSON · OAuth 2.0]"| pagos
+  estudiante -->|"4 · Paga la boleta<br/>[HTTPS checkout web]"| pagos
+  pagos -->|"5 · Avisa el resultado del pago<br/>[Webhook HTTPS · mTLS]"| plataforma
+  pagos <-->|"Cobra y devuelve<br/>[API de pasarela]"| banco
+  plataforma -->|"6 · Registra la matrícula<br/>[HTTPS · mTLS por VPN]"| sa
+  sa -->|"Publica cambios y replica datos<br/>[Eventos HTTPS + CDC · VPN]"| plataforma
+  fin -.->|"Replica deuda y plan de pago<br/>[CDC por VPN]"| plataforma
+  plataforma -->|"7 · Inscribe alumnos y docentes<br/>[HTTPS/JSON · OAuth 2.0]"| lms
+  plataforma -->|"8 · Envía eventos de matrícula<br/>[HTTPS a Pub/Sub]"| gcp
+  entra -->|"Autentica al personal<br/>[SAML 2.0]"| plataforma
+  registros -->|"Mantiene secciones y cupos<br/>[Cliente interno LAN/WAN]"| sa
+  docente -->|"Ve sus secciones<br/>[HTTPS]"| lms
+  tesoreria -->|"Recibe reporte diario<br/>[Correo + panel web]"| plataforma
+  mesa -->|"Consulta la traza<br/>[HTTPS]"| plataforma
+  ops -->|"Monitorea y recibe alertas<br/>[HTTPS + Teams]"| plataforma

@@ -4,6 +4,7 @@
 import { montarEstudiante } from "./estudiante.js";
 import { montarOperaciones } from "./operaciones.js";
 import { montarMesa } from "./mesa.js";
+import { montarFinops } from "./finops.js";
 import { $, $$, DEMO, chipNube } from "./comun.js";
 
 // ---------------------------------------------------------------- roles y rutas
@@ -11,6 +12,7 @@ const ROLES = {
   estudiante: { nombre: "Estudiante · App móvil", montar: montarEstudiante },
   operaciones: { nombre: "Operaciones TI", montar: montarOperaciones },
   mesa: { nombre: "Mesa de Ayuda", montar: montarMesa },
+  finops: { nombre: "Operaciones TI · FinOps", montar: montarFinops },
 };
 
 let desmontar = null;

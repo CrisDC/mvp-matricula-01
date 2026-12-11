@@ -1,0 +1,178 @@
+%%{init: {"theme":"base","layout":"elk","elk":{"mergeEdges":false,"cycleBreakingStrategy":"GREEDY","nodePlacementStrategy":"NETWORK_SIMPLEX","hierarchyHandling":"INCLUDE_CHILDREN"},"flowchart":{"curve":"basis","nodeSpacing":55,"rankSpacing":80,"htmlLabels":true},"themeVariables":{"fontFamily":"Arial","fontSize":"14px","edgeLabelBackground":"#FFFFFF","lineColor":"#334155","clusterBkg":"#F8FAFC","clusterBorder":"#64748B"}}}%%
+flowchart LR
+  classDef person fill:#1E293B,stroke:#0F172A,color:#fff
+  classDef new fill:#10B981,stroke:#047857,color:#000,stroke-width:2px
+  classDef newdb fill:#A7F3D0,stroke:#047857,color:#000,stroke-width:2px
+  classDef newq fill:#6EE7B7,stroke:#047857,color:#000,stroke-width:2px
+  classDef mod fill:#FBBF24,stroke:#B45309,color:#000,stroke-width:2px
+  classDef ext fill:#CBD5E1,stroke:#64748B,color:#000
+  classDef extdb fill:#E2E8F0,stroke:#64748B,color:#000
+  classDef comp fill:#D1FAE5,stroke:#047857,color:#000,stroke-width:2px
+  classDef compq fill:#A7F3D0,stroke:#047857,color:#000,stroke-width:2px
+  classDef compdb fill:#A7F3D0,stroke:#047857,color:#000,stroke-width:2px
+  classDef comp2 fill:#FDE68A,stroke:#B45309,color:#000,stroke-width:2px
+  app["<b>App Móvil Estudiante</b><br/>[Contenedor: iOS/Android]"]:::mod
+  apigw["<b>API de Matrícula</b><br/>[Contenedor: API Gateway HTTP API]<br/>Valida el JWT y limita el caudal"]:::new
+  sched>"<b>EventBridge Scheduler</b><br/>[Servicio AWS]<br/>at(+15 min) por reserva · rate(1 minute)"]:::newq
+  inv[("<b>Inventario de Cupos y Reservas</b><br/>[Contenedor: DynamoDB nexo-inventario]<br/>GSI1 estudiante · GSI2 vencimiento · GSI3 boleta · GSI4 confirmadas · Streams")]:::newdb
+  idem[("<b>Tabla de Idempotencia</b><br/>[Contenedor: DynamoDB nexo-idempotencia]<br/>PK = clave · TTL")]:::newdb
+  cache[("<b>Caché de Cupos</b><br/>[Contenedor: ElastiCache Valkey]<br/>hash cupos:term:section")]:::newdb
+  replica[("<b>Réplica de Lectura del SA</b><br/>[Contenedor: Aurora PostgreSQL]<br/>esquemas catalogo y estudiante")]:::newdb
+  bus>"<b>Bus de Eventos</b><br/>[Contenedor: EventBridge]"]:::newq
+  pagos["<b>Pagos Digitales</b><br/>[Contenedor en Azure · MODIFICAR]<br/>Boletas, cobros, devoluciones, webhooks"]:::mod
+  dms["<b>Réplica por CDC</b><br/>[Servicio AWS: DMS full load + CDC]<br/>Lag menor a 5 s"]:::new
+  sadb[("<b>BD Académica</b><br/>[On-premise · SQL Server con CDC]<br/>Matrícula, Cupos, Outbox, Idempotencia")]:::extdb
+  findb[("<b>BD Financiera</b><br/>[On-premise · SQL Server con CDC]<br/>Deuda y plan de pago")]:::extdb
+  lmsint["<b>Integración LMS</b><br/>[Contenedor: SQS + Lambda]<br/>Procesador de Eventos, Mapeador de IDs,<br/>Cliente LMS y Reprocesador de DLQ"]:::new
+  ident["<b>Identidad del Estudiante</b><br/>[Contenedor: Lambda + DynamoDB]<br/>Disparador pre-token (student_id),<br/>Resolutor de ID maestro, Vinculador"]:::new
+  concil["<b>Conciliación de Pagos</b><br/>[Contenedor: Scheduler + Step Functions + Lambda]<br/>Extractores, Comparador, Generador de Reporte<br/>y Disparador de Devoluciones (diario 23:30 Lima)"]:::new
+  notif["<b>Notificaciones</b><br/>[Contenedor: Lambda + SES + SNS]<br/>Correo, push y reporte a Tesorería"]:::new
+  traza["<b>Trazabilidad de Transacciones</b><br/>[Contenedor: Lambda + DynamoDB + Firehose a S3]<br/>Registrador, Archivador, API de Consulta"]:::new
+  consola["<b>Consola de Operación</b><br/>[Contenedor: Managed Grafana + CloudWatch + X-Ray]<br/>Tableros, Alarmas, Trazas distribuidas de TODOS los contenedores"]:::new
+  lms["<b>LMS</b><br/>[SaaS · sin cambios]"]:::ext
+
+  subgraph SVC["Contenedor: Servicio de Cupos y Reservas · Lambda Node.js 20"]
+    listsec["<b>Consulta de Secciones</b><br/>[Lambda listSections]<br/>GET /v1/terms/{t}/courses/{c}/sections<br/>ETag · max-age=2"]:::comp
+    getres["<b>Estado de Reserva</b><br/>[Lambda getReservation]<br/>GET /v1/reservations/{id}"]:::comp
+    create["<b>Reservador</b><br/>[Lambda createReservation]<br/>POST /v1/reservations (máx. 6 secciones)<br/>Idempotente · transacción atómica"]:::comp
+    cancel["<b>Cancelador</b><br/>[Lambda cancelReservation]<br/>DELETE /v1/reservations/{id}"]:::comp
+    gate["<b>Interruptor de Reservas</b><br/>[Módulo + AWS AppConfig]<br/>Bandera reservasHabilitadas (caché 10 s).<br/>Apagada: 503 sin tocar el inventario"]:::comp
+    elig["<b>Validador de Elegibilidad</b><br/>[Módulo]<br/>Vacante, deuda, prerrequisitos, cruce"]:::comp
+    expire["<b>Expirador</b><br/>[Lambda expireReservation]<br/>Reservada → Liberada, +1 cupo"]:::comp
+    sweep["<b>Barredor de Reservas</b><br/>[Lambda sweepExpired]<br/>Cada minuto, consulta GSI2"]:::comp
+    proj["<b>Proyector de Cupos</b><br/>[Lambda projectInventory]<br/>Stream → caché (lote 100, 1 s)"]:::comp
+    syncc["<b>Sincronizador de Capacidad</b><br/>[Lambda syncCapacity]<br/>SeccionActualizada, MatriculaManualRegistrada"]:::comp
+    seed["<b>Cargador Inicial de Cupos</b><br/>[Lambda seedInventory]<br/>Manual, antes de la campaña"]:::comp
+  end
+
+  subgraph ORQ["Contenedor: Orquestador de Matrícula · Step Functions · máquina MatriculaSaga (una ejecución por reserva)"]
+    s1["<b>1 · CrearBoleta</b><br/>[Task Lambda]<br/>Guarda boletaId y checkoutUrl.<br/>Retry 3 veces, backoff x2"]:::comp
+    s2["<b>2 · EsperarPago</b><br/>[Task waitForTaskToken]<br/>Token en RES#id.taskToken.<br/>TimeoutSeconds = 960"]:::comp
+    s3{"<b>3 · ¿Resultado del pago?</b><br/>[Choice]<br/>rejected: NotificarRechazo y espera otra vez"}:::comp
+    s5["<b>5 · MarcarPagada</b><br/>[Task Lambda]<br/>Reservada → Pagada (condicional)"]:::comp
+    s6["<b>6 · EncolarMatricula</b><br/>[Task SQS waitForTaskToken]<br/>GroupId = studentId · DedupId = reservationId<br/>TimeoutSeconds = 1800"]:::comp
+    s7{"<b>7 · ¿Resultado de la matrícula?</b><br/>[Choice]"}:::comp
+    s8["<b>8 · ConfirmarMatricula</b><br/>[Task Lambda]<br/>Pagada → Confirmada.<br/>Publica MatriculaConfirmada"]:::comp
+    s9["<b>9 · CompensarYDevolver</b><br/>[Task Lambda]<br/>Verifica en el SA, → PorDevolver, libera cupos,<br/>pide devolución, publica MatriculaRechazada"]:::comp
+    s10["<b>10 · ExpirarReserva</b><br/>[Task Lambda]<br/>Reservada → Liberada, +1 cupo.<br/>Publica ReservaExpirada"]:::comp
+  end
+
+  subgraph PI["Contenedor: Integración con Pagos Digitales · API Gateway mTLS + Lambda"]
+    cli["<b>Cliente de Pagos</b><br/>[Módulo + Lambda]<br/>OAuth 2.0 en caché, timeout 8 s,<br/>3 reintentos, Idempotency-Key"]:::comp
+    rcv["<b>Receptor de Webhooks</b><br/>[Lambda paymentWebhook]<br/>POST /webhooks/pagos · 200 en menos de 3 s"]:::comp
+    sig["<b>Validador de Firma</b><br/>[Módulo]<br/>HMAC-SHA256, tolerancia 5 min"]:::comp
+    dedup["<b>Deduplicador</b><br/>[Módulo]<br/>PutItem condicional EVT#eventId"]:::comp
+    corr["<b>Correlador de Pago</b><br/>[Módulo]<br/>Reserva por boletaId (GSI3); compara monto"]:::comp
+    disp["<b>Despachador</b><br/>[Módulo]<br/>Reservada: reanuda la saga.<br/>Otro caso: devolución + PagoSinReserva"]:::comp
+  end
+
+  subgraph AQ["Contenedores: Cola de Inscripciones + Adaptador del Sistema Académico · AWS"]
+    q>"<b>Cola de Inscripciones</b><br/>[SQS FIFO matriculas.fifo]<br/>Visibilidad 60 s · maxReceive 5"]:::compq
+    dlq>"<b>Cola de Errores</b><br/>[SQS FIFO DLQ]<br/>Alarma con 1 o más mensajes"]:::compq
+    cons["<b>Consumidor de Cola</b><br/>[Lambda registerEnrollment en VPC]<br/>1 mensaje por invocación · concurrencia 20"]:::comp
+    apic["<b>Cliente API Registro</b><br/>[Módulo HTTP mTLS]<br/>Timeout 10 s · backoff · circuito 50% / 1 min"]:::comp
+    chk["<b>Verificador de Estado</b><br/>[Módulo]<br/>GET ?reservationId= antes de dar fallo"]:::comp
+    rep["<b>Reportero de Resultado</b><br/>[Módulo]<br/>SendTaskSuccess / SendTaskFailure"]:::comp
+  end
+
+  subgraph SAAPI["ON-PREMISE Lima · Contenedor: API Registro Académico · .NET sobre IIS · NUEVO en I18"]
+    ctl["<b>Controlador de Matrículas</b><br/>[ASP.NET Core]<br/>POST y GET /v1/matriculas · mTLS"]:::comp2
+    rules["<b>Reglas de Matrícula</b><br/>[Servicio .NET]<br/>Cupo, prerrequisitos, deuda, cruce"]:::comp2
+    idm["<b>Idempotencia</b><br/>[Repositorio SQL]<br/>Tabla Idempotencia(reservationId)"]:::comp2
+    wr["<b>Escritor de Matrícula</b><br/>[Servicio .NET]<br/>1 transacción: matrícula + cupo + Outbox"]:::comp2
+  end
+  subgraph SAPUB["ON-PREMISE Lima · Contenedor: Publicador de Eventos · .NET Worker · NUEVO en I18"]
+    ob["<b>Lector de Outbox</b><br/>[Worker .NET]<br/>Cada 1 s, READPAST"]:::comp2
+    pub["<b>Publicador</b><br/>[AWS SDK]<br/>PutEvents lote de 10, reintentos"]:::comp2
+  end
+
+  %% R · consulta y reserva
+  app -->|"R1 · GET secciones cada 5 s · POST/GET/DELETE reservas<br/>[HTTPS/JSON · Bearer JWT · Idempotency-Key]"| apigw
+  apigw -->|"R2 · GET secciones<br/>[Lambda proxy]"| listsec
+  apigw -->|"R3 · POST reserva<br/>[Lambda proxy]"| create
+  apigw -->|"GET reserva<br/>[Lambda proxy]"| getres
+  apigw -->|"DELETE reserva<br/>[Lambda proxy]"| cancel
+  listsec -->|"Lee cupos<br/>[RESP3 · HGETALL]"| cache
+  create -->|"R4 · Registra la clave<br/>[PutItem condicional]"| idem
+  create -->|"R5 · ¿Habilitado?<br/>[llamada local]"| gate
+  create -->|"R6 · Valida reglas<br/>[llamada local]"| elig
+  elig -->|"Estado académico y deuda<br/>[SQL · solo lectura]"| replica
+  create <-->|"R7 · Descuenta cupos y crea la reserva<br/>[TransactWriteItems]"| inv
+  create -->|"R8 · Schedule at(+15 min)<br/>[CreateSchedule]"| sched
+  create -->|"R9 · Inicia la saga (name = reservationId)<br/>[StartExecution]"| s1
+  sched -->|"+15 min por reserva<br/>[Lambda invoke]"| expire
+  sched -->|"Cada minuto<br/>[Lambda invoke]"| sweep
+  sweep -->|"Por cada vencida<br/>[invoke asíncrono]"| expire
+  inv -->|"Cambios de cupo<br/>[DynamoDB Streams]"| proj
+  proj -->|"HSET available, capacity, ts<br/>[RESP3 · TLS]"| cache
+  busc>"<b>Bus de Eventos</b><br/>[Mismo contenedor EventBridge]<br/>Reglas de entrega hacia el Servicio de Cupos"]:::newq
+  busc -->|"SeccionActualizada · MatriculaManualRegistrada<br/>[Regla → SQS → Lambda]"| syncc
+
+  SVC -->|"Resto de funciones: GetItem, TransactWriteItems condicional, Query GSI2, PutItem<br/>[DynamoDB · ver tablas 4.1 y 4.2]"| inv
+  SVC -->|"Horarios, elegibilidad y carga inicial<br/>[SQL · TLS · solo lectura]"| replica
+
+  %% S · saga
+  s1 -->|"Crea boleta<br/>[Lambda invoke]"| cli
+  s1 --> s2
+  s2 -->|"Token recibido"| s3
+  s2 -.->|"Timeout 960 s"| s10
+  s1 -.->|"Pagos no responde tras 3 reintentos"| s10
+  s3 -->|"confirmed"| s5
+  s5 --> s6
+  s5 -.->|"Reserva ya Liberada (pago tardío)"| s9
+  s6 -->|"S1 · Encola RegistrarMatricula + taskToken<br/>[SQS SendMessage FIFO]"| q
+  s6 -->|"Token recibido"| s7
+  s7 -->|"ok"| s8
+  s7 -->|"rechazada o reintentos agotados"| s9
+  s5 -->|"Cada transición<br/>[UpdateItem condicional]"| inv
+  s8 -->|"Publica MatriculaConfirmada<br/>[PutEvents]"| bus
+  s9 -->|"Pide devolución<br/>[Lambda invoke]"| cli
+  s9 -->|"Publica MatriculaRechazada, PagoPorDevolver<br/>[PutEvents]"| bus
+  s10 -->|"Publica ReservaExpirada<br/>[PutEvents]"| bus
+
+  %% W · pagos
+  cli -->|"W1 · POST /v1/boletas · POST /v1/pagos/{id}/reversas<br/>[HTTPS/JSON · OAuth 2.0 · Idempotency-Key]"| pagos
+  pagos -->|"W2 · Webhook payment.confirmed / rejected / refunded<br/>[HTTPS · mTLS · X-Signature · X-Event-Id]"| rcv
+  rcv -->|"W3 · Verifica firma<br/>[llamada local]"| sig
+  rcv -->|"W4 · Descarta repetidos<br/>[llamada local]"| dedup
+  dedup -->|"PutItem condicional<br/>[DynamoDB]"| idem
+  rcv -->|"W5 · Ubica la reserva<br/>[llamada local]"| corr
+  corr -->|"Query GSI3<br/>[DynamoDB]"| inv
+  rcv -->|"W6 · Decide<br/>[llamada local]"| disp
+  disp -.->|"Reanuda con el token guardado<br/>[SendTaskSuccess]"| s2
+  disp -->|"Pide devolución si corresponde<br/>[llamada local]"| cli
+  disp -->|"PagoSinReserva · PagoDuplicado<br/>[PutEvents]"| bus
+
+  %% A · Sistema Académico
+  q -->|"A1 · Entrega el mensaje<br/>[event source mapping]"| cons
+  q -.->|"Tras 5 fallos<br/>[redrive]"| dlq
+  cons -->|"A2 · Llama a la API<br/>[llamada local]"| apic
+  apic -->|"A3 · POST /v1/matriculas · Idempotency-Key = reservationId<br/>[HTTPS TLS 1.2+ · mTLS · por VPN IPsec]"| ctl
+  ctl -->|"A4 · Valida reglas<br/>[llamada local]"| rules
+  ctl -->|"A5 · Revisa y guarda la clave<br/>[llamada local]"| idm
+  ctl -->|"A6 · Registra la matrícula<br/>[llamada local]"| wr
+  wr -->|"1 transacción<br/>[SQL Server]"| sadb
+  idm -->|"Lee y escribe<br/>[SQL Server]"| sadb
+  rules -->|"Lee reglas y cupo<br/>[SQL Server]"| sadb
+  cons -->|"En error técnico<br/>[llamada local]"| chk
+  chk -->|"GET ?reservationId=<br/>[HTTPS · mTLS · VPN]"| ctl
+  cons -->|"A7 · Informa<br/>[llamada local]"| rep
+  rep -.->|"A8 · ok / rechazada / error técnico<br/>[SendTaskSuccess / Failure]"| s7
+  sadb -->|"A9 · Eventos pendientes<br/>[SQL local]"| ob
+  ob --> pub
+  pub -->|"A10 · PutEvents MatriculaManualRegistrada, SeccionActualizada...<br/>[HTTPS · VPC endpoint · VPN]"| bus
+  sadb -.->|"A11 · CDC secciones, prerrequisitos, estudiante<br/>[SQL Server CDC → DMS · VPN]"| dms
+  findb -.->|"A12 · CDC deuda y plan de pago<br/>[SQL Server CDC → DMS · VPN]"| dms
+  dms -->|"Aplica cambios<br/>[PostgreSQL · TLS]"| replica
+
+  %% E · contenedores de apoyo (se detallan en el Anexo)
+  bus -->|"E1 · MatriculaConfirmada, SeccionCambiada, DocenteReasignado<br/>[Regla → SQS]"| lmsint
+  lmsint -->|"Altas y bajas<br/>[HTTPS/JSON · OAuth 2.0 · TLS 1.2+]"| lms
+  lmsint -->|"Resuelve ID del LMS<br/>[HTTPS · IAM SigV4]"| ident
+  bus -->|"E2 · Eventos de estado<br/>[Regla → Lambda]"| notif
+  bus -->|"E3 · Todos los eventos<br/>[Regla → Lambda]"| traza
+  concil -->|"Inicia devolución de pagos sin matrícula<br/>[StartExecution]"| s9
+  concil -->|"Pagos del día<br/>[HTTPS/JSON · OAuth 2.0]"| pagos
+  concil -->|"Reservas Confirmadas (GSI4)<br/>[DynamoDB Query]"| inv
+  concil -->|"Reporte diario<br/>[Lambda invoke]"| notif
+  consola -->|"Lee la línea de tiempo<br/>[HTTPS · IAM]"| traza

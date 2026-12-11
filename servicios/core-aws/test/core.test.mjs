@@ -138,3 +138,17 @@ test("La API de eventos entrantes rechaza credenciales inválidas y acepta Cloud
   const ajeno = await recibirEvento({ headers: { "x-api-key": "llave-secreta" }, body: JSON.stringify({ ...ce, type: "pe.nexoglobal.matricula.MatriculaConfirmada.v1" }) });
   assert.equal(ajeno.statusCode, 403);
 });
+
+test("La API de eventos entrantes acepta la firma HMAC y rechaza cuerpos alterados o firmas vencidas", async () => {
+  const { firmar } = await import("../src/lib/firma.mjs");
+  const ce = { specversion: "1.0", id: "e2", source: "/nexoglobal/pagos/outbox", type: "pe.nexoglobal.pagos.PagoConfirmado.v1", correlationid: "c-2", data: {} };
+  const cuerpo = JSON.stringify(ce);
+  const ok = await recibirEvento({ headers: { "x-signature": firmar("llave-secreta", cuerpo) }, body: cuerpo });
+  assert.equal(ok.statusCode, 202);
+  const alterado = await recibirEvento({ headers: { "x-signature": firmar("llave-secreta", cuerpo) }, body: cuerpo.replace("c-2", "c-3") });
+  assert.equal(alterado.statusCode, 401);
+  const vieja = await recibirEvento({ headers: { "x-signature": firmar("llave-secreta", cuerpo, Math.floor(Date.now() / 1000) - 3600) }, body: cuerpo });
+  assert.equal(vieja.statusCode, 401);
+  const otraLlave = await recibirEvento({ headers: { "x-signature": firmar("otra", cuerpo) }, body: cuerpo });
+  assert.equal(otraLlave.statusCode, 401);
+});

@@ -45,30 +45,31 @@ locals {
   fn_defecto = { handler = "", timeout = 10, memoria = 256, permisos = [], campana = false, dominio = "matricula" }
 
   funciones_def = {
-    "carga-oferta"                = { handler = "handlers/oferta.cargaOferta", timeout = 30, permisos = ["cupos_rw", "invocar_adaptador"], dominio = "oferta-cupos" }
-    "consulta-oferta"             = { handler = "handlers/oferta.consultaOferta", memoria = 512, permisos = ["vista_r", "circuito_r"], campana = true, dominio = "oferta-cupos" }
-    "elegibilidad"                = { handler = "handlers/oferta.elegibilidad", permisos = ["vista_r", "invocar_adaptador"], dominio = "oferta-cupos" }
-    "proyector-oferta"            = { handler = "handlers/oferta.proyectorOferta", permisos = ["vista_rw", "stream_cupos", "proyector_dlq"], dominio = "oferta-cupos" }
-    "iniciar-matricula"           = { handler = "handlers/matricula.iniciarMatricula", memoria = 512, permisos = ["vista_r", "invocar_adaptador", "iniciar_saga", "publicar"], campana = true, dominio = "reservas" }
-    "reserva-command"             = { handler = "handlers/matricula.reservaCommand", permisos = ["cupos_rw", "reservas_rw", "publicar"], dominio = "reservas" }
-    "solicitar-boleta"            = { handler = "handlers/matricula.solicitarBoleta", timeout = 20, permisos = ["reservas_rw", "secreto_pagos"] }
-    "registrar-espera-pago"       = { handler = "handlers/matricula.registrarEsperaPago", permisos = ["reservas_rw"] }
-    "confirmar-pago"              = { handler = "handlers/matricula.confirmarPago", timeout = 30, permisos = ["reservas_rw", "idempotencia_rw", "saga_callback", "secreto_pagos", "publicar", "eventos_dlq"] }
-    "registrar-matricula"         = { handler = "handlers/matricula.registrarMatricula", timeout = 20, permisos = ["reservas_rw", "invocar_adaptador"] }
-    "solicitar-devolucion"        = { handler = "handlers/matricula.solicitarDevolucion", timeout = 20, permisos = ["secreto_pagos", "publicar"] }
-    "adaptador-sistema-academico" = { handler = "handlers/adaptadorSistemaAcademico.handler", permisos = ["circuito_rw"], dominio = "integracion-academica" }
-    "encolar-alta-lms"            = { handler = "handlers/lms.encolarAltaLms", permisos = ["cola_lms_enviar", "eventos_dlq"], dominio = "integracion-lms" }
-    "consumidor-lms"              = { handler = "handlers/lms.consumidorLms", timeout = 30, permisos = ["cola_lms_consumir", "idempotencia_rw", "publicar"], dominio = "integracion-lms" }
-    "proyector-trazabilidad"      = { handler = "handlers/trazabilidad.proyectorTrazabilidad", timeout = 30, permisos = ["traza_rw", "cola_traza_consumir"], dominio = "trazabilidad" }
-    "consulta-trazabilidad"       = { handler = "handlers/trazabilidad.consultaTrazabilidad", permisos = ["traza_r"], dominio = "trazabilidad" }
-    "alerta-pagos-sin-matricula"  = { handler = "handlers/trazabilidad.alertaPagosSinMatricula", timeout = 60, permisos = ["traza_r", "metricas"], dominio = "trazabilidad" }
-    "recibir-evento"              = { handler = "handlers/integracion.recibirEvento", permisos = ["secreto_eventos", "publicar"], dominio = "integracion-nubes" }
-    "notificador"                 = { handler = "handlers/integracion.notificador", permisos = ["eventos_dlq"], dominio = "notificaciones" }
-    "operaciones"                 = { handler = "handlers/operaciones.handler", timeout = 60, permisos = ["circuito_r", "mocks_rw", "cola_lms_admin"], dominio = "operaciones" }
-    "mock-sistema-academico"      = { handler = "handlers/mocks.sistemaAcademico", permisos = ["mocks_rw"], dominio = "mocks" }
-    "mock-lms"                    = { handler = "handlers/mocks.lms", permisos = ["mocks_rw"], dominio = "mocks" }
-    "panel"                       = { handler = "handlers/panel.handler", timeout = 30, memoria = 512, permisos = ["traza_r", "vista_r", "saga_leer"], dominio = "operaciones" }
-    "exportador-bigquery"         = { handler = "handlers/analitica.handler", timeout = 300, memoria = 512, permisos = ["bronze_leer", "kms_descifrar", "checkpoint"], dominio = "analitica" }
+    "carga-oferta"                = { handler = "entradas.cargaOferta", timeout = 30, permisos = ["cupos_rw", "invocar_adaptador"], dominio = "oferta-cupos" }
+    "consulta-oferta"             = { handler = "entradas.consultaOferta", memoria = 512, permisos = ["vista_r", "circuito_r"], campana = true, dominio = "oferta-cupos" }
+    "elegibilidad"                = { handler = "entradas.elegibilidad", permisos = ["vista_r", "invocar_adaptador"], dominio = "oferta-cupos" }
+    "proyector-oferta"            = { handler = "entradas.proyectorOferta", permisos = ["vista_rw", "stream_cupos", "proyector_dlq"], dominio = "oferta-cupos" }
+    "iniciar-matricula"           = { handler = "entradas.iniciarMatricula", memoria = 512, permisos = ["vista_r", "invocar_adaptador", "iniciar_saga", "publicar", "circuito_r"], campana = true, dominio = "reservas" }
+    "reserva-command"             = { handler = "entradas.reservaCommand", permisos = ["cupos_rw", "reservas_rw", "publicar"], dominio = "reservas" }
+    "solicitar-boleta"            = { handler = "entradas.solicitarBoleta", timeout = 20, permisos = ["reservas_rw", "secreto_pagos"] }
+    "registrar-espera-pago"       = { handler = "entradas.registrarEsperaPago", permisos = ["reservas_rw"] }
+    "confirmar-pago"              = { handler = "entradas.confirmarPago", timeout = 30, permisos = ["reservas_rw", "idempotencia_rw", "saga_callback", "secreto_pagos", "publicar", "eventos_dlq"] }
+    "registrar-matricula"         = { handler = "entradas.registrarMatricula", timeout = 20, permisos = ["reservas_rw", "invocar_adaptador"] }
+    "solicitar-devolucion"        = { handler = "entradas.solicitarDevolucion", timeout = 20, permisos = ["secreto_pagos", "publicar"] }
+    "adaptador-sistema-academico" = { handler = "entradas.adaptadorSistemaAcademico", permisos = ["circuito_rw"], dominio = "integracion-academica" }
+    "encolar-alta-lms"            = { handler = "entradas.encolarAltaLms", permisos = ["cola_lms_enviar", "eventos_dlq"], dominio = "integracion-lms" }
+    "consumidor-lms"              = { handler = "entradas.consumidorLms", timeout = 30, permisos = ["cola_lms_consumir", "idempotencia_rw", "publicar"], dominio = "integracion-lms" }
+    "proyector-trazabilidad"      = { handler = "entradas.proyectorTrazabilidad", timeout = 30, permisos = ["traza_rw", "cola_traza_consumir"], dominio = "trazabilidad" }
+    "consulta-trazabilidad"       = { handler = "entradas.consultaTrazabilidad", permisos = ["traza_r"], dominio = "trazabilidad" }
+    "alerta-pagos-sin-matricula"  = { handler = "entradas.alertaPagosSinMatricula", timeout = 60, permisos = ["traza_r", "metricas"], dominio = "trazabilidad" }
+    "recibir-evento"              = { handler = "entradas.recibirEvento", permisos = ["secreto_eventos", "publicar"], dominio = "integracion-nubes" }
+    "notificador"                 = { handler = "entradas.notificador", permisos = ["eventos_dlq"], dominio = "notificaciones" }
+    "operaciones"                 = { handler = "entradas.operaciones", timeout = 60, permisos = ["circuito_rw", "mocks_rw", "cola_lms_admin"], dominio = "operaciones" }
+    "mock-sistema-academico"      = { handler = "entradas.mockSistemaAcademico", permisos = ["mocks_rw"], dominio = "mocks" }
+    "mock-lms"                    = { handler = "entradas.mockLms", permisos = ["mocks_rw"], dominio = "mocks" }
+    "panel"                       = { handler = "entradas.panel", timeout = 30, memoria = 512, permisos = ["traza_r", "vista_r", "saga_leer"], dominio = "operaciones" }
+    "exportador-bigquery"         = { handler = "entradas.exportadorBigquery", timeout = 300, memoria = 512, permisos = ["bronze_leer", "kms_descifrar", "checkpoint"], dominio = "analitica" }
+    "finops"                      = { handler = "entradas.finops", timeout = 60, memoria = 256, permisos = ["finops_leer", "metricas"], dominio = "finops" }
   }
   funciones = { for k, v in local.funciones_def : k => merge(local.fn_defecto, v) }
 
@@ -97,6 +98,7 @@ locals {
     cola_traza_consumir = { acciones = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], recursos = [local.arn_cola.traza] }
     eventos_dlq         = { acciones = ["sqs:SendMessage"], recursos = [local.arn_cola.eventos_dlq] }
     proyector_dlq       = { acciones = ["sqs:SendMessage"], recursos = [local.arn_cola.proyector_dlq] }
+    finops_leer         = { acciones = ["cloudwatch:GetMetricData", "ce:GetCostAndUsage"], recursos = ["*"] }
     metricas            = { acciones = ["cloudwatch:PutMetricData"], recursos = ["*"] }
     bronze_leer         = { acciones = ["s3:ListBucket", "s3:GetObject"], recursos = ["arn:aws:s3:::${local.p}-bronze-${local.cuenta}", "arn:aws:s3:::${local.p}-bronze-${local.cuenta}/*"] }
     kms_descifrar       = { acciones = ["kms:Decrypt"], recursos = ["*"] }
@@ -124,6 +126,14 @@ locals {
     MOCK_LMS_URL              = "${aws_apigatewayv2_api.api.api_endpoint}/mock/lms"
     MINUTOS_RESERVA           = tostring(var.minutos_reserva)
     NAMESPACE_METRICAS        = "NexoGlobal/Matricula"
+    METRICAS_NEGOCIO          = tostring(var.metricas_negocio)
+    EXIGIR_FIRMA_EVENTOS      = tostring(var.exigir_firma_eventos)
+    PRESUPUESTO_MENSUAL_USD   = tostring(var.presupuesto_mensual_usd)
+    FINOPS_FIJOS_USD          = tostring(var.finops_fijos_mensuales_usd)
+    FINOPS_COST_EXPLORER      = tostring(var.finops_cost_explorer)
+    FINOPS_METRICAS_POR_DOMINIO = tostring(var.finops_metricas_por_dominio)
+    MODO_CAMPANA              = tostring(var.modo_campana)
+    FINOPS_CONFIG             = local.finops_config
     SEGUNDOS_GRACIA_MATRICULA = "120"
     NODE_OPTIONS              = "--enable-source-maps"
     BUCKET_BRONZE             = "${local.p}-bronze-${local.cuenta}"
@@ -145,6 +155,9 @@ locals {
     "GET /mesa/salud"                      = "operaciones"
     "GET /mesa/saga/{correlationId}"       = "panel"
     "GET /mesa/metricas"                   = "panel"
+    "GET /mesa/finops"                     = "finops"
+    "GET /admin/reservas"                  = "operaciones"
+    "PUT /admin/reservas"                  = "operaciones"
     "POST /admin/campana/abrir"            = "carga-oferta"
     "GET /admin/mocks"                     = "operaciones"
     "PUT /admin/mocks"                     = "operaciones"
@@ -154,6 +167,18 @@ locals {
     "ANY /mock/sa/{proxy+}"                = "mock-sistema-academico"
     "ANY /mock/lms/{proxy+}"               = "mock-lms"
   }
+  # Configuración de la estimación de costos (lib/finops.mjs): qué mide el handler "finops".
+  dominios_finops = sort(distinct(concat([for v in local.funciones : v.dominio], ["canales-api", "analitica"])))
+  finops_config = jsonencode({
+    prefijo   = local.p
+    apiId     = aws_apigatewayv2_api.api.id
+    sagaArn   = local.arn_saga
+    firehose  = "${local.p}-eventos-bronze"
+    dominios  = local.dominios_finops
+    funciones = { for k, v in local.funciones : k => [v.memoria, index(local.dominios_finops, v.dominio)] }
+    tablas    = { for k, v in { "cupos" = "oferta-cupos", "reservas" = "reservas", "vista-oferta" = "oferta-cupos", "idempotencia" = "matricula", "trazabilidad" = "trazabilidad", "estado-circuito" = "operaciones", "mocks-externos" = "mocks" } : k => index(local.dominios_finops, v) }
+    colas     = { "${local.p}-alta-lms.fifo" = index(local.dominios_finops, "integracion-lms") }
+  })
   jwt_habilitado = var.entra_tenant_id != "" && var.entra_audiencia != ""
 
   tags_dominio = { for k, v in local.funciones : k => { Dominio = v.dominio } }

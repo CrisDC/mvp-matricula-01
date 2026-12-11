@@ -3,6 +3,7 @@
 const { app } = require("@azure/functions");
 const { ServiceBusClient } = require("@azure/service-bus");
 const { tabla, json } = require("../lib/comun");
+const { firmar } = require("../lib/firma");
 
 const TOPICO = "pagos";
 let emisor;
@@ -51,15 +52,18 @@ app.serviceBusTopic("puenteEventos", {
   subscriptionName: "puente-aws",
   handler: async (mensaje, ctx) => {
     const ce = typeof mensaje === "string" ? JSON.parse(mensaje) : Buffer.isBuffer(mensaje) ? JSON.parse(mensaje.toString("utf8")) : mensaje;
+    const cuerpo = JSON.stringify(ce);
     const r = await fetch(process.env.AWS_EVENTOS_URL, {
       method: "POST",
       headers: {
         "content-type": "application/cloudevents+json",
+        // Firma HMAC con marca de tiempo (preferida por AWS) y llave compartida (compatibilidad).
+        "x-signature": firmar(process.env.AWS_EVENTOS_API_KEY, cuerpo),
         "x-api-key": process.env.AWS_EVENTOS_API_KEY,
         "x-correlation-id": ce.correlationid,
         ...(ce.traceparent ? { traceparent: ce.traceparent } : {}),
       },
-      body: JSON.stringify(ce),
+      body: cuerpo,
       signal: AbortSignal.timeout(10000),
     });
     if (!r.ok) throw new Error(`AWS respondió ${r.status}: ${await r.text()}`);
